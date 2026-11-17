@@ -5,7 +5,14 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.graphics.Color
+import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import kotlin.concurrent.thread
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +40,61 @@ class TimerApp : Application() {
         } catch (e: Exception) {
             Log.e(TAG, "server did not start on port $PORT", e)
         }
+        startKeepAlive()
+    }
+
+    /**
+     * An idle tablet sends nothing, and the venue network then loses track of it:
+     * phones get no answer although the app is running (seen 2026-11-17). So the
+     * tablet speaks every few seconds: one small broadcast, which every access
+     * point and switch on the network sees, and one packet to the router.
+     */
+    private fun startKeepAlive() {
+        try {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            // Without this lock Android may drop broadcast frames sent to the tablet.
+            wifi.createMulticastLock("stage-timer").apply { setReferenceCounted(false) }.acquire()
+        } catch (e: Exception) {
+            Log.w(TAG, "no multicast lock", e)
+        }
+        thread(isDaemon = true, name = "keep-alive") {
+            val payload = "stage-timer".toByteArray()
+            var failures = 0
+            while (true) {
+                try {
+                    DatagramSocket().use { socket ->
+                        socket.broadcast = true
+                        for (target in keepAliveTargets()) {
+                            socket.send(DatagramPacket(payload, payload.size, target, KEEP_ALIVE_PORT))
+                        }
+                    }
+                    failures = 0
+                } catch (e: Exception) {
+                    // No WiFi is normal while setting up; say so once, not every three seconds.
+                    if (failures++ == 0) Log.w(TAG, "keep-alive not sent: ${e.message}")
+                }
+                Thread.sleep(KEEP_ALIVE_MS)
+            }
+        }
+    }
+
+    /** The WiFi broadcast address plus the router, for whatever network the tablet is on now. */
+    private fun keepAliveTargets(): List<InetAddress> {
+        val targets = mutableListOf<InetAddress>()
+        for (nic in NetworkInterface.getNetworkInterfaces()) {
+            if (!nic.isUp || nic.isLoopback) continue
+            for (address in nic.interfaceAddresses) address.broadcast?.let { targets.add(it) }
+        }
+        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        connectivity.getLinkProperties(connectivity.activeNetwork)?.routes
+            ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+            ?.gateway?.let { targets.add(it) }
+        return targets
+    }
+
+    private companion object {
+        const val KEEP_ALIVE_PORT = 47474
+        const val KEEP_ALIVE_MS = 3000L
     }
 }
 
