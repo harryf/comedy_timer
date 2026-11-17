@@ -2,12 +2,15 @@
 // server: GET /api/state (long poll), POST /api/state, GET /api/info.
 //   bun tools/dev.ts [port]        then open /display.html and /host.html#k=dev
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, normalize } from "node:path";
 
 const WWW = join(import.meta.dir, "../android/app/src/main/assets/www");
 const port = Number(process.argv[2] ?? 8080);
 const KEY = "dev";
+// Refreshed content lands here and wins over the built pack, as filesDir/pack does on the tablet.
+const OVERLAY = join(import.meta.dir, "../.dev-pack");
+const SAFE_PATH = /^(photos\/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|json)$/;
 
 let v = 0;
 let state = "null";
@@ -43,9 +46,39 @@ Bun.serve({
       for (const w of wake) w();
       return json(body());
     }
+    if (url.pathname === "/api/mirror" && req.method === "POST") {
+      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      const { items } = (await req.json()) as { items: { url: string; path: string }[] };
+      const results = [];
+      for (const item of items) {
+        let ok = false;
+        try {
+          const u = new URL(item.url);
+          if (SAFE_PATH.test(item.path) && u.protocol === "https:" && u.host === "inyourfacecomedy.ch") {
+            const res = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(12_000) });
+            if (res.status === 200) {
+              const target = join(OVERLAY, item.path);
+              mkdirSync(join(target, ".."), { recursive: true });
+              writeFileSync(target, new Uint8Array(await res.arrayBuffer()));
+              ok = true;
+            }
+          }
+        } catch {}
+        results.push({ path: item.path, ok });
+      }
+      return json(JSON.stringify({ results }));
+    }
+    if (url.pathname === "/api/pack" && req.method === "POST") {
+      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      mkdirSync(OVERLAY, { recursive: true });
+      writeFileSync(join(OVERLAY, "pack.json"), JSON.stringify(JSON.parse(await req.text())));
+      return json(`{"ok":true}`);
+    }
     if (url.pathname === "/api/info") return json(JSON.stringify({ ip: "127.0.0.1", port, key: KEY }));
 
     const path = normalize(url.pathname === "/" ? "/host.html" : url.pathname);
+    const refreshed = path.startsWith("/pack/") ? join(OVERLAY, path.slice(6)) : "";
+    if (refreshed && refreshed.startsWith(OVERLAY) && existsSync(refreshed)) return new Response(Bun.file(refreshed), { headers: { "cache-control": "no-cache" } });
     const file = join(WWW, path);
     if (!file.startsWith(WWW) || !existsSync(file)) return new Response("not found", { status: 404 });
     return new Response(Bun.file(file), { headers: { "cache-control": "no-cache" } });

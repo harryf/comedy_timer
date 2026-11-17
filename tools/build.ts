@@ -1,7 +1,7 @@
 // Assembles the web app the tablet serves: android/app/src/main/assets/www
 //   bun tools/build.ts
 
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
@@ -31,6 +31,15 @@ cpSync(join(ROOT, "pack"), join(WWW, "pack"), { recursive: true });
 cpSync(join(ROOT, "brand/inyourface-logo.png"), join(WWW, "logo.png"));
 cpSync(join(ROOT, "brand/inyourface-spin-1080-black.gif"), join(WWW, "logo-spin.gif"));
 
+// The running build names itself on the tablet's logo screen and in the host's Setup tab.
+const git = (args: string[]) => {
+  const r = Bun.spawnSync(["git", ...args], { cwd: ROOT });
+  return r.exitCode === 0 ? r.stdout.toString().trim() : "";
+};
+const commit = (git(["rev-parse", "--short", "HEAD"]) || "no-git") + (git(["status", "--porcelain"]) ? "+" : "");
+const version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
+writeFileSync(join(WWW, "version.json"), JSON.stringify({ version, commit, built: new Date().toISOString() }));
+
 const fonts: [string, string][] = [
   ["@fontsource/anton/files/anton-latin-400-normal.woff2", "anton.woff2"],
   ["@fontsource/anton/files/anton-latin-ext-400-normal.woff2", "anton-ext.woff2"],
@@ -42,4 +51,4 @@ const fonts: [string, string][] = [
 ];
 for (const [from, to] of fonts) cpSync(join(ROOT, "node_modules", from), join(WWW, "fonts", to));
 
-console.log(`built ${WWW.replace(ROOT + "/", "")}`);
+console.log(`built ${WWW.replace(ROOT + "/", "")} v${version} (${commit})`);

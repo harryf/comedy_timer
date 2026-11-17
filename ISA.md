@@ -1,6 +1,7 @@
 ---
-phase: complete
-progress: 26/26
+phase: climbing
+progress: 30/32
+iteration: 2
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
@@ -63,6 +64,12 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - [x] C20: The lineup can be edited from the host page: rename, retime, add a walk-in, remove, reorder.
 - [x] C21: Role default times (spot, headliner, basic timer) can be set from the host page.
 - [x] C22: Restart and end set each offer an undo that restores the previous state.
+- [x] C23: `https://inyourfacecomedy.ch/comedians.json` is live and lists every comedian (slug, name, instagram, photo, updated) and every bookable show.
+- [x] C24: A content refresh takes names, handles, shows and dates from the site and fetches only photos that are new or changed; a failed photo is retried next time.
+- [x] C25: The logo screen and the host Setup tab show the app version, commit, build time and content freshness.
+- [x] A4: Anti: the mirror endpoint refuses a missing key, any host other than inyourfacecomedy.ch, and any path outside the pack folder.
+- [ ] C26: The refreshed app (v1.1.0) is installed on the tablet and its logo screen shows the version line (after: C25).
+- [ ] C27: A refresh run on the tablet itself reports the comedian count from the live site (after: C26).
 - [x] Antecedent: on the set screen the clock digits are at least half the screen height, so they read from 6 m on an 11 inch panel.
 - [x] A1: Anti: the built `www` folder references no external URL for anything it needs to render (the optional events refresh and the QR target are the only outside addresses).
 - [x] A2: Anti: the site repo has no change from this work.
@@ -73,7 +80,6 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - Whether venue WiFi at ROBIN's and OTRO lets a phone reach the tablet (client isolation). Fallback is the host's phone hotspot.
 - Whether this Tab A11+ can open its own hotspot: it is the WiFi only SM-X230, yet dumpsys wifi shows a saved access point name, so it may. Untested.
 - System bars: one capture 3 s after switching back from Settings showed the status bar and taskbar over the app; the first launch showed none. Recheck once the tablet is left alone; if they stay, re-hide on inset changes.
-- Over-the-air content refresh for comedians (needs a JSON on the public site).
 - Mounting, power and brightness in the real room.
 
 ## Test Strategy
@@ -102,6 +108,10 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - 2026-11-17 18:42 Harry turned USB debugging on; deployed to SM-X230 (Android 16, 1920x1200). Private repo github.com/harryf/comedy_timer on his word.
 - 2026-11-17 USB forward moved to Mac port 18080: 8080 on the Mac belongs to another service (it answered 401).
 - 2026-11-17 19:52 Harry: "This was amazing! It already works." First real use the same night at Jokes, Jokes, Jokes. Minor improvements to follow in a later session.
+- 2026-11-17 20:06 Harry: "add the comedians.json to the site so the tablet can refresh. Then install the app again on the tablet" and "I want the current version visible on the homescreen of the tablet". Read as the app's logo screen.
+- 2026-11-17 refined: the earlier events refresh from the display page never worked on the tablet: the site (Netlify) sends no cross-origin header. The shell now mirrors site files; the pages plan and write the pack. No `_headers` change to the site: the site change stays one new page.
+- 2026-11-17 The site health check had one failure before and after the new page ("jokesjokesjokes: emits Event JSON-LD", tonight's show had started). Not caused by this work, left alone.
+- 2026-11-17 20:15 Install not possible: the tablet is at the show, not on USB and not on the Mac's network. C26 and C27 wait for it.
 - 2026-11-17 Not built: start on boot and kiosk launcher (Android blocks background activity starts; making the app a Home launcher is a choice for Harry).
 
 ## Verification
@@ -124,3 +134,7 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - C18: state before and after `am force-stop` plus relaunch: v 2, screen set, startedAt 1794937417928 both times.
 - C19: on the tablet over USB forward: POST with no key 403, wrong key 403, right key 200.
 - C17: from the Mac over WiFi (network Intern Smalls), `curl -i http://<tablet address>:8080/` gave 200 text/html, /api/state 200 in 34 ms, /api/info 403 from outside.
+- C23: `curl` of the live URL: 200, 77 comedians, 14 shows; site commit 8dd78c0f on master.
+- C24: `bun test` (test/refresh.test.ts, 4 tests); in Chrome against the dev shell: first refresh "77 comedians, 14 shows, 65 dates. No photo changes."; after staling one stamp and removing one comedian: "2 new photos", the photo file served 200 image/jpeg 144 KB.
+- C25: Chrome, logo screen read: "v1.1.0 (652be6d+), built 17 Nov, 20:10 · 77 comedians, refreshed 17 Nov, 20:11"; same line in the Setup tab.
+- A4: dev shell: no key 403; example.com item and "../escape.json" item both ok:false. The Kotlin checks are the same rules but have not run on the tablet yet (covered by C27).

@@ -32,3 +32,22 @@ export function avatar(p: Person, cls = "avatar"): string {
 }
 
 export const at = (handle: string) => (handle ? `@${handle}` : "");
+
+export type Version = { version: string; commit: string; built: string };
+
+const shortDate = (iso: string | undefined) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" }).format(d);
+};
+
+/** One line that says which build is running and how fresh its content is. */
+export function versionLine(v: Version | null, pack: { built: string; refreshed?: string; comedians: unknown[] }): string {
+  const app = v ? `v${v.version} (${v.commit}), built ${shortDate(v.built)}` : "version unknown";
+  const content = pack.comedians.length
+    ? `${pack.comedians.length} comedians, ${pack.refreshed ? "refreshed " + shortDate(pack.refreshed) : "from the build of " + shortDate(pack.built)}`
+    : "no content pack";
+  return `${app} · ${content}`;
+}

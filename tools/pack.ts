@@ -65,7 +65,7 @@ for (const f of readdirSync(join(SITE, "_comedians")).filter((f) => f.endsWith("
     if (r.exitCode === 0 && existsSync(dest)) photo = `pack/photos/${slug}.jpg`;
     else console.warn(`photo failed: ${slug}`);
   }
-  comedians.push({ slug, name, handle: cleanHandle(str(fm.instagram)), photo });
+  comedians.push({ slug, name, handle: cleanHandle(str(fm.instagram)), photo, v: str(fm.last_modified_at) });
 }
 
 // ---- events ----------------------------------------------------------------

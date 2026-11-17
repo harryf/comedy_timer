@@ -4,9 +4,9 @@
 import { clock, mmss, minutesLabel, type Person, type Slot, type State } from "./core/state";
 import type { Pack, PackEvent } from "./core/lineup";
 import { Sync } from "./sync";
-import { at, avatar, esc, qrSvg, SITE_HANDLE, SITE_LABEL, SITE_QR } from "./ui";
+import { at, avatar, esc, qrSvg, SITE_HANDLE, SITE_LABEL, SITE_QR, versionLine, type Version } from "./ui";
+import { refreshContent } from "./refresh";
 
-const EVENTS_URL = "https://inyourfacecomedy.ch/events.json";
 const SLIDE_MS = 14_000;
 const CONNECT_MS = 120_000;
 
@@ -18,6 +18,7 @@ const connectEl = $("connect");
 let pack: Pack = { built: "", comedians: [], shows: [], events: [] };
 let events: PackEvent[] = [];
 let info: { ip: string; port: number; key: string } | null = null;
+let version: Version | null = null;
 let connectUntil = 0;
 let drawn = "";
 
@@ -197,6 +198,7 @@ function idleScreen(): string {
     <img class="idle__logo" src="/logo-spin.gif" alt="">
     <div class="idle__site">${SITE_LABEL}</div>
     <div class="idle__hint">Tap the screen to connect a host phone</div>
+    <div class="idle__version">${esc(versionLine(version, pack))}</div>
   </section>`;
 }
 
@@ -231,7 +233,7 @@ function frame() {
   const screen = s.screen === "set" && !s.timer ? "idle" : s.screen;
 
   // Redraw the static parts only when something they show has changed.
-  const sig = `${sync.v}|${screen}|${slide}|${events.length}`;
+  const sig = `${sync.v}|${screen}|${slide}|${pack.refreshed ?? pack.built}|${version?.commit ?? ""}`;
   if (sig !== drawn) {
     drawn = sig;
     document.body.className = `scr-${screen}`;
@@ -290,23 +292,21 @@ async function loadInfo() {
   connectEl.innerHTML = connectPanel();
 }
 
-async function refreshEvents() {
+async function loadPack() {
   try {
-    const res = await fetch(EVENTS_URL, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return;
-    type Live = { show: string; name: string; start: string; venue_name: string; status?: string };
-    const live = ((await res.json()) as { events: Live[] }).events
-      .filter((e) => e.status !== "EventCancelled")
-      .map((e) => ({ show: e.show, name: e.name, start: e.start, venue: e.venue_name }));
-    if (live.length) {
-      events = live;
-      try {
-        localStorage.setItem("events", JSON.stringify(live));
-      } catch {}
-    }
+    pack = await (await fetch("/pack/pack.json", { cache: "no-store" })).json();
+    events = pack.events;
   } catch {
-    // Offline is the normal case in a venue.
+    // Keep what is on screen.
   }
+}
+
+/** Pull comedians, shows, dates and changed photos from the website when the tablet is online. */
+async function refresh() {
+  if (!info) await loadInfo();
+  if (!info) return;
+  const result = await refreshContent(info.key);
+  if (result.ok) await loadPack();
 }
 
 document.addEventListener("click", () => {
@@ -325,19 +325,16 @@ window.addEventListener("resize", () => {
 });
 
 (async () => {
+  await loadPack();
   try {
-    pack = await (await fetch("/pack/pack.json")).json();
-  } catch {}
-  events = pack.events;
-  try {
-    const saved = JSON.parse(localStorage.getItem("events") ?? "null") as PackEvent[] | null;
-    if (saved?.length) events = saved;
+    version = await (await fetch("/version.json", { cache: "no-store" })).json();
   } catch {}
   await document.fonts.load("200px Anton").catch(() => {});
   await document.fonts.ready;
   measureFont();
   setInterval(frame, 100);
-  void refreshEvents();
-  setInterval(refreshEvents, 6 * 3600_000);
   void sync.run();
+  // Content refresh never blocks the clock: it runs after the screen is up, then every six hours.
+  setTimeout(refresh, 5000);
+  setInterval(refresh, 6 * 3600_000);
 })();

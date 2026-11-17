@@ -4,7 +4,8 @@
 import { clock, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync } from "./sync";
-import { at, esc } from "./ui";
+import { at, esc, versionLine, type Version } from "./ui";
+import { refreshContent } from "./refresh";
 
 type Tab = "live" | "setup";
 type Sheet = { kind: "slot"; id: string } | { kind: "add" } | null;
@@ -19,6 +20,9 @@ let undo: { label: string; state: State; until: number } | null = null;
 let notice = "";
 let denied = false;
 let confirmClear = 0;
+let version: Version | null = null;
+let refreshing = false;
+let refreshNote = "";
 
 // ---- pairing key: arrives once in the QR link, then lives on this phone ------
 const KEY_STORE = "timer-key";
@@ -183,7 +187,12 @@ function setupView(s: State): string {
     <h2>Reset</h2>
     <button class="btn btn--danger" data-do="clear">${confirmClear > Date.now() ? "Tap again to clear everything" : "Clear lineup"}</button>
 
-    <p class="hint">${key ? "This phone is paired with the tablet." : "Not paired."} Content pack: ${pack.comedians.length} comedians, built ${esc(pack.built.slice(0, 10))}.</p>`;
+    <h2>Comedians and shows</h2>
+    <button class="btn" data-do="refresh" ${refreshing ? "disabled" : ""}>${refreshing ? "Updating…" : "Update from the website"}</button>
+    ${refreshNote ? `<p class="notice">${esc(refreshNote)}</p>` : ""}
+    <p class="hint">The tablet fetches names, handles, photos and dates from inyourfacecomedy.ch. It needs internet for this, never during a set.</p>
+
+    <p class="hint">${key ? "This phone is paired with the tablet." : "Not paired."}<br>${esc(versionLine(version, pack))}</p>`;
 }
 
 function sheetView(s: State): string {
@@ -352,6 +361,19 @@ root.addEventListener("click", (ev) => {
       const [name, dir] = v.split(":") as ["spot" | "headliner" | "basic", string];
       return void act({ type: "setDefaults", defaults: { [name]: Math.max(1, s.defaults[name] + Number(dir)) } });
     }
+    case "refresh": {
+      if (refreshing) return;
+      refreshing = true;
+      refreshNote = "";
+      rerender();
+      void refreshContent(key).then(async (r) => {
+        refreshing = false;
+        refreshNote = r.message;
+        if (r.ok) await loadPack();
+        rerender();
+      });
+      return;
+    }
     case "applydefaults":
       return void act({ type: "setDefaults", defaults: {}, apply: true });
     case "clear":
@@ -411,9 +433,16 @@ root.addEventListener("input", (ev) => {
   if (known && handle && !handle.value) handle.value = known.handle;
 });
 
-(async () => {
+async function loadPack() {
   try {
-    pack = await (await fetch("/pack/pack.json")).json();
+    pack = await (await fetch("/pack/pack.json", { cache: "no-store" })).json();
+  } catch {}
+}
+
+(async () => {
+  await loadPack();
+  try {
+    version = await (await fetch("/version.json", { cache: "no-store" })).json();
   } catch {}
   render();
   setInterval(tick, 250);

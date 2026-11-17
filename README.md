@@ -20,7 +20,7 @@ A stage clock for IN YOUR FACE Comedy shows. An Android tablet across the room s
 | `bun run deploy` | The above, then install and launch on the tablet over USB |
 | `bun tools/android.ts forward` | Reach the tablet's server at `http://127.0.0.1:18080` over the USB cable |
 
-Rerun `bun run deploy` whenever comedians change on the website: the pack is baked in.
+The app ships with a content pack, and refreshes it from the website by itself when the tablet is online (five seconds after start, then every six hours). The host can force it: Setup tab, "Update from the website". The logo screen shows the app version and when the content was last refreshed.
 
 ## One-time setup
 

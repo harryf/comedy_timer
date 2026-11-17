@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// One version for the whole project: package.json.
+val appVersion: String = (groovy.json.JsonSlurper().parse(rootProject.file("../package.json")) as Map<*, *>)["version"] as String
+val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
+
 android {
     namespace = "ch.inyourfacecomedy.timer"
     compileSdk = 35
@@ -11,8 +15,8 @@ android {
         applicationId = "ch.inyourfacecomedy.timer"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = vMajor * 10000 + vMinor * 100 + vPatch
+        versionName = appVersion
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

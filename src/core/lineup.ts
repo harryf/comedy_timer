@@ -3,10 +3,11 @@
 
 import type { Action, Person, Role } from "./state";
 
-export type PackComedian = { slug: string; name: string; handle: string; photo: string };
+/** `v` is the site's last_modified_at for this comedian: a photo is fetched again only when it changes. */
+export type PackComedian = { slug: string; name: string; handle: string; photo: string; v?: string };
 export type PackShow = { slug: string; name: string; hosts: string[] };
 export type PackEvent = { show: string; name: string; start: string; venue: string };
-export type Pack = { built: string; comedians: PackComedian[]; shows: PackShow[]; events: PackEvent[] };
+export type Pack = { built: string; refreshed?: string; comedians: PackComedian[]; shows: PackShow[]; events: PackEvent[] };
 
 export type ParsedLineup = {
   action: Extract<Action, { type: "loadLineup" }>;

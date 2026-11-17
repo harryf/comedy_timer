@@ -3,10 +3,13 @@ package ch.inyourfacecomedy.timer
 import android.content.Context
 import android.util.Log
 import fi.iki.elonen.NanoHTTPD
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.Inet4Address
+import java.net.URL
 import java.net.NetworkInterface
 import java.security.SecureRandom
 
@@ -42,6 +45,22 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         } catch (e: Exception) {
             Log.w(TAG, "saved state unreadable, starting empty", e)
         }
+        dropStaleOverlay()
+    }
+
+    /** A freshly installed APK carries a newer pack than an older refresh: let the APK win. */
+    private fun dropStaleOverlay() {
+        try {
+            val refreshed = File(ctx.filesDir, "pack/pack.json")
+            if (!refreshed.exists()) return
+            val installed = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
+            if (installed > refreshed.lastModified()) {
+                File(ctx.filesDir, "pack").deleteRecursively()
+                Log.i(TAG, "app updated after the last content refresh: using the pack in the APK")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "could not compare pack ages", e)
+        }
     }
 
     override fun serve(session: IHTTPSession): Response = try {
@@ -50,6 +69,8 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             uri == "/api/state" && session.method == Method.GET -> getState(session)
             uri == "/api/state" && session.method == Method.POST -> postState(session)
             uri == "/api/info" -> info(session)
+            uri == "/api/mirror" && session.method == Method.POST -> mirror(session)
+            uri == "/api/pack" && session.method == Method.POST -> savePack(session)
             session.method == Method.GET -> asset(uri)
             else -> json(Response.Status.METHOD_NOT_ALLOWED, """{"error":"method"}""")
         }
@@ -68,10 +89,10 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         }
     }
 
-    private fun postState(session: IHTTPSession): Response {
-        if (session.headers["x-timer-key"] != key) return json(Response.Status.FORBIDDEN, """{"error":"key"}""")
+    /** The request body as text, or null when it is missing, too big or not a JSON object. */
+    private fun jsonBody(session: IHTTPSession): String? {
         val length = session.headers["content-length"]?.toIntOrNull() ?: 0
-        if (length <= 0 || length > MAX_BODY) return json(Response.Status.BAD_REQUEST, """{"error":"size"}""")
+        if (length <= 0 || length > MAX_BODY) return null
         // Read the raw bytes: NanoHTTPD's own body parser assumes ASCII.
         val bytes = ByteArray(length)
         var read = 0
@@ -81,11 +102,97 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             read += n
         }
         val body = String(bytes, 0, read, Charsets.UTF_8)
-        try {
+        return try {
             JSONObject(body)
+            body
         } catch (e: Exception) {
-            return json(Response.Status.BAD_REQUEST, """{"error":"json"}""")
+            null
         }
+    }
+
+    private fun paired(session: IHTTPSession) = session.headers["x-timer-key"] == key
+
+    // ---- content overlay -----------------------------------------------------
+    // The APK ships a content pack in assets/www/pack. Files written to
+    // filesDir/pack win over it, so content can be refreshed without a rebuild.
+    // The pages decide what to fetch; this side only copies and stores.
+
+    private val overlay = File(ctx.filesDir, "pack")
+
+    /** Body: {"items":[{"url":"https://inyourfacecomedy.ch/..","path":"photos/x.jpg"}]}. Copies each URL into the overlay. */
+    private fun mirror(session: IHTTPSession): Response {
+        if (!paired(session)) return json(Response.Status.FORBIDDEN, """{"error":"key"}""")
+        val body = jsonBody(session) ?: return json(Response.Status.BAD_REQUEST, """{"error":"body"}""")
+        val items = JSONObject(body).optJSONArray("items") ?: return json(Response.Status.BAD_REQUEST, """{"error":"items"}""")
+        if (items.length() > MAX_MIRROR_ITEMS) return json(Response.Status.BAD_REQUEST, """{"error":"too many"}""")
+        val results = JSONArray()
+        for (i in 0 until items.length()) {
+            val item = items.getJSONObject(i)
+            val path = item.optString("path")
+            val ok = SAFE_PATH.matches(path) && fetchTo(item.optString("url"), File(overlay, path))
+            results.put(JSONObject().put("path", path).put("ok", ok))
+        }
+        return json(Response.Status.OK, JSONObject().put("results", results).toString())
+    }
+
+    private fun fetchTo(address: String, target: File): Boolean {
+        val url = try {
+            URL(address)
+        } catch (e: Exception) {
+            return false
+        }
+        if (url.protocol != "https" || url.host != SITE_HOST) return false
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 12000
+                instanceFollowRedirects = false
+            }
+            if (connection.responseCode != 200) return false
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            var total = 0L
+            connection.inputStream.use { input ->
+                tmp.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_MIRROR_BYTES) throw IOException("too large: $address")
+                        output.write(buffer, 0, n)
+                    }
+                }
+            }
+            total > 0 && tmp.renameTo(target)
+        } catch (e: Exception) {
+            Log.w(TAG, "mirror failed: $address (${e.message})")
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    /** Replaces pack.json in the overlay with the posted document. */
+    private fun savePack(session: IHTTPSession): Response {
+        if (!paired(session)) return json(Response.Status.FORBIDDEN, """{"error":"key"}""")
+        val body = jsonBody(session) ?: return json(Response.Status.BAD_REQUEST, """{"error":"body"}""")
+        return try {
+            overlay.mkdirs()
+            val tmp = File(overlay, "pack.json.tmp")
+            tmp.writeText(body)
+            if (tmp.renameTo(File(overlay, "pack.json"))) json(Response.Status.OK, """{"ok":true}""")
+            else json(Response.Status.INTERNAL_ERROR, """{"error":"rename"}""")
+        } catch (e: IOException) {
+            Log.e(TAG, "could not save pack.json", e)
+            json(Response.Status.INTERNAL_ERROR, """{"error":"write"}""")
+        }
+    }
+
+    private fun postState(session: IHTTPSession): Response {
+        if (!paired(session)) return json(Response.Status.FORBIDDEN, """{"error":"key"}""")
+        val body = jsonBody(session) ?: return json(Response.Status.BAD_REQUEST, """{"error":"body"}""")
         val based = session.parameters["v"]?.firstOrNull()?.toLongOrNull()
         synchronized(lock) {
             if (based != version) return json(Response.Status.CONFLICT, envelope())
@@ -117,14 +224,15 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
     private fun asset(uri: String): Response {
         val path = if (uri == "/") "host.html" else uri.trimStart('/')
         if (path.contains("..")) return json(Response.Status.FORBIDDEN, """{"error":"path"}""")
+        val refreshed = if (path.startsWith("pack/")) File(ctx.filesDir, path).takeIf { it.isFile } else null
         val stream = try {
-            ctx.assets.open("www/$path")
+            refreshed?.inputStream() ?: ctx.assets.open("www/$path")
         } catch (e: IOException) {
             return json(Response.Status.NOT_FOUND, """{"error":"not found"}""")
         }
         val ext = path.substringAfterLast('.', "")
         val response = newChunkedResponse(Response.Status.OK, MIME[ext] ?: "application/octet-stream", stream)
-        response.addHeader("Cache-Control", if (ext in FRESH) "no-cache" else "max-age=3600")
+        response.addHeader("Cache-Control", if (ext in FRESH || path.startsWith("pack/")) "no-cache" else "max-age=3600")
         return response
     }
 
@@ -138,6 +246,10 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         private const val TAG = "TimerServer"
         private const val LONG_POLL_MS = 25_000L
         private const val MAX_BODY = 1_000_000
+        private const val SITE_HOST = "inyourfacecomedy.ch"
+        private const val MAX_MIRROR_ITEMS = 20
+        private const val MAX_MIRROR_BYTES = 3_000_000L
+        private val SAFE_PATH = Regex("""^(photos/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|json)$""")
         private val FRESH = setOf("html", "js", "css", "json")
         private val MIME = mapOf(
             "html" to "text/html; charset=utf-8",
