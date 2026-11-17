@@ -1,6 +1,6 @@
 ---
 phase: climbing
-progress: 25/26
+progress: 26/26
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
@@ -57,7 +57,7 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - [x] C14: `./gradlew assembleDebug` exits 0 and produces an APK.
 - [x] C15: The app is installed on the Tab A11+ and the display renders there (after: C14).
 - [x] C16: The tablet screen stays on while the app is in front (after: C15).
-- [ ] C17: The host page loads from another device over WiFi at the tablet's address (after: C15).
+- [x] C17: The host page loads from another device over WiFi at the tablet's address (after: C15).
 - [x] C18: State survives an app restart: a running clock is still running with the same start time (after: C15).
 - [x] C19: A write without the pairing key is refused with 403.
 - [x] C20: The lineup can be edited from the host page: rename, retime, add a walk-in, remove, reorder.
@@ -122,4 +122,4 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - C16: dumpsys power shows SCREEN_BRIGHT_WAKE_LOCK held for ch.inyourfacecomedy.timer and mHoldScreenWindow is MainActivity while it is in front. Caveat: the tablet also has "stay awake while charging" on, so no timed test past the 30 s timeout on battery was run.
 - C18: state before and after `am force-stop` plus relaunch: v 2, screen set, startedAt 1794937417928 both times.
 - C19: on the tablet over USB forward: POST with no key 403, wrong key 403, right key 200.
-- C17 open: the tablet has no WiFi address yet (only lo); Harry was in the WiFi settings at 18:45.
+- C17: from the Mac over WiFi (network Intern Smalls), `curl -i http://<tablet address>:8080/` gave 200 text/html, /api/state 200 in 34 ms, /api/info 403 from outside.
