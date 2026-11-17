@@ -1,7 +1,7 @@
 // Builds the APK and puts it on the tablet.
 //   bun tools/android.ts apk       pack + web build + gradle assembleDebug
 //   bun tools/android.ts deploy    the above, then adb install and launch
-//   bun tools/android.ts forward   map tablet port 8080 to this Mac (USB), for checks
+//   bun tools/android.ts forward   map tablet port 8080 to port 18080 on this Mac (USB), for checks
 
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,6 +57,7 @@ if (task === "deploy") {
 }
 
 if (task === "forward") {
-  run(["adb", "forward", "tcp:8080", "tcp:8080"]);
-  console.log("Tablet is at http://127.0.0.1:8080 while the cable is in.");
+  // Port 8080 is often taken on the Mac, so the tablet's 8080 shows up as 18080 here.
+  run(["adb", "forward", "tcp:18080", "tcp:8080"]);
+  console.log("Tablet is at http://127.0.0.1:18080 while the cable is in.");
 }

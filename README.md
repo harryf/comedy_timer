@@ -18,7 +18,7 @@ A stage clock for IN YOUR FACE Comedy shows. An Android tablet across the room s
 | `bun run dev` | A stand-in for the tablet on the Mac: `http://127.0.0.1:8080/display.html` and `/host.html#k=dev` |
 | `bun run apk` | Pack, build, and make the debug APK |
 | `bun run deploy` | The above, then install and launch on the tablet over USB |
-| `bun tools/android.ts forward` | Reach the tablet's server at `http://127.0.0.1:8080` over the USB cable |
+| `bun tools/android.ts forward` | Reach the tablet's server at `http://127.0.0.1:18080` over the USB cable |
 
 Rerun `bun run deploy` whenever comedians change on the website: the pack is baked in.
 
