@@ -11,6 +11,7 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 - `src/display.ts` + `web/display.css`: the tablet screen (set, link, start, break, end, idle; connect panel on tap).
 - `src/host.ts` + `web/host.css`: the phone page (Live and Setup tabs, slot sheet, undo).
 - `tools/pack.ts`: content pack from the site repo, read only (`$IYF_SITE`, default `~/Code/personal/inyourfacecomedy`): comedians, 480 px photos, show names, events. Output `pack/` is generated and gitignored, as is `android/app/src/main/assets/www/`.
+- `brand/`: the three source logos (EPS, PNG, spinning GIF); `tools/build.ts` copies the PNG and GIF into the web app.
 - `tools/dev.ts`: bun stand-in for the Kotlin server with the same API (key `dev`).
 
 ## Commands

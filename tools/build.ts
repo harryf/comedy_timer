@@ -28,8 +28,8 @@ if (!built.success) {
 
 cpSync(join(ROOT, "web"), WWW, { recursive: true });
 cpSync(join(ROOT, "pack"), join(WWW, "pack"), { recursive: true });
-cpSync(join(ROOT, "inyourface-logo.png"), join(WWW, "logo.png"));
-cpSync(join(ROOT, "inyourface-spin-1080-black.gif"), join(WWW, "logo-spin.gif"));
+cpSync(join(ROOT, "brand/inyourface-logo.png"), join(WWW, "logo.png"));
+cpSync(join(ROOT, "brand/inyourface-spin-1080-black.gif"), join(WWW, "logo-spin.gif"));
 
 const fonts: [string, string][] = [
   ["@fontsource/anton/files/anton-latin-400-normal.woff2", "anton.woff2"],
