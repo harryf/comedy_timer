@@ -1,0 +1,117 @@
+---
+phase: climbing
+progress: 21/26
+task: stage timer tablet app with host remote
+slug: comedy-timer
+project: comedy_timer
+started: 2026-11-17T17:45:00+01:00
+updated: 2026-11-17T18:35:00+01:00
+---
+
+## Problem
+
+Comedians at IN YOUR FACE shows cannot see how long they have been on stage. Set lengths differ per act (experience, place in the lineup), so the host signals by hand while running the room. Harry bought a Samsung Galaxy Tab A11+ to mount across the room, about 6 m from the stage, and it has no software for the job.
+
+## Vision
+
+The tablet hangs opposite the stage. A comedian walks up, the host taps one big button on a phone, and digits as tall as the screen start counting up from 0:00 next to the act's name, Instagram handle and set length. One minute before the end the screen flashes once; at the limit it pulses red and keeps counting. The host taps once more and the tablet shows the host card with the next act. Before the show, in the break and at the end, the same tablet sells the night: show name, logo, lineup with handles and photos, upcoming shows, a QR code to the website. No internet is needed at any point.
+
+## Out of Scope
+
+A published app in the Play Store. Any change to the IYF website repo (a public `comedians.json` for over-the-air content updates is a later step and needs Harry's word). Start on boot and a locked kiosk launcher. Audio signals. Recording set lengths for later. Multiple tablets in one room.
+
+## Principles
+
+- The tablet is the single source of truth: one state document, every phone reads and writes that.
+- A clock is a start time plus a limit, never a ticking counter, so no message can make it drift.
+- The host is under pressure: the live view is one large button that always does the next obvious thing, and every destructive tap can be undone.
+- Everything shown in a show is on the tablet before the show.
+
+## Constraints
+
+- Native shell is thin Kotlin (approved 2026-11-17); all logic and both screens are TypeScript and HTML, built with bun.
+- No external network request is needed during a show. Fonts, logos, photos, the QR code generator and the comedian catalog ship inside the APK.
+- Design follows the IYF design system tokens (colours, Anton, Inter, Permanent Marker).
+- The site repo is read only for this project.
+- No em dashes anywhere. No hardcoded home paths.
+
+## Goal
+
+"this tablet would be mounted opposite the comedian across the room (e.g. ~ 6 meters away) and show them how much time they have used (so it counts up from zero)", driven by "a web app served over HTTP to allow the host of the show to do things like load the lineup, configure the default time of a comedians set, overide time values in the lineup, reset the clock for the next comedian, set the screen for the beginning, middle (break) or end of the show". Done means: an Android app on the Tab A11+ shows the display, serves the host page over WiFi, and a full show (lineup load, start, one minute flash, red overtime, host link, break, end, basic timer) runs from a phone with no internet.
+
+## Claims
+
+- [x] C1: `start` on a lineup slot puts the display on the set screen with a clock starting at the given time and a limit equal to the slot's minutes.
+- [x] C2: The clock phase is `ok` before limit minus 60 s, `warn` after it, `over` from the limit on, and the single flash window opens at limit minus 60 s and lasts under 2 s.
+- [x] C3: A Lineup Maker link (`show`, `host`, `first`, `second`, `lineup`, `headliner`) parses into hosts and ordered slots, with role default times and the catalog's names, handles and photos.
+- [x] C4: `endSet` marks the act done, shows the host card and points `next` at the following act.
+- [x] C5: With no lineup, `start` runs a plain timer with the basic default time and `restart` puts it back to zero.
+- [x] C6: Overriding a slot's minutes changes the slot and, when that act is on stage, the running limit.
+- [x] C7: The content pack holds at least 70 comedians, each with a name and a photo file that exists, plus the show names and upcoming events.
+- [x] C8: Set screen at 1280x800 shows logo, name, handle, set length and the clock (after: C1).
+- [x] C9: Past the limit the set screen is red and the clock keeps counting (after: C8).
+- [x] C10: The host card screen shows host name and handle, a running clock and the next act with its minutes.
+- [x] C11: Start, break and end screens each show the show name, the logo, the lineup with handles and photos, a QR code and upcoming shows.
+- [x] C12: The host page at 390 px runs a whole show from one large button (start, end set, start), with screen buttons for start, break and end.
+- [x] C13: A tap on the host page changes the display within one second.
+- [x] C14: `./gradlew assembleDebug` exits 0 and produces an APK.
+- [ ] C15: The app is installed on the Tab A11+ and the display renders there (after: C14).
+- [ ] C16: The tablet screen stays on while the app is in front (after: C15).
+- [ ] C17: The host page loads from another device over WiFi at the tablet's address (after: C15).
+- [ ] C18: State survives an app restart: a running clock is still running with the same start time (after: C15).
+- [ ] C19: A write without the pairing key is refused with 403.
+- [x] C20: The lineup can be edited from the host page: rename, retime, add a walk-in, remove, reorder.
+- [x] C21: Role default times (spot, headliner, basic timer) can be set from the host page.
+- [x] C22: Restart and end set each offer an undo that restores the previous state.
+- [x] Antecedent: on the set screen the clock digits are at least half the screen height, so they read from 6 m on an 11 inch panel.
+- [x] A1: Anti: the built `www` folder references no external URL for anything it needs to render (the optional events refresh and the QR target are the only outside addresses).
+- [x] A2: Anti: the site repo has no change from this work.
+- [x] A3: Anti: no screen shown to the room exposes the host pairing key unless someone taps the tablet.
+
+## Not yet specified
+
+- Whether venue WiFi at ROBIN's and OTRO lets a phone reach the tablet (client isolation). Fallback is the host's phone hotspot.
+- Whether this Tab A11+ can open its own hotspot (WiFi only models usually cannot).
+- Over-the-air content refresh for comedians (needs a JSON on the public site).
+- Mounting, power and brightness in the real room.
+
+## Test Strategy
+
+| isc | type | check | threshold | tool |
+|---|---|---|---|---|
+| C1 to C6, C22 | bun-test | `bun test` | 0 fail | bash |
+| C7 | bash | count comedians in pack.json, stat photos | at least 70, 0 missing | bash |
+| C8 to C12, C20, C21, Antecedent, A3 | screenshot | real browser and tablet screencap, read | visible as claimed | Claude-in-Chrome, adb |
+| C13 | screenshot | host tap then display read | under 1 s | browser |
+| C14 | bash | gradle exit code, APK exists | exit 0 | bash |
+| C15, C16, C18 | bash | adb install, screencap, dumpsys power, state read | as claimed | adb |
+| C17, C19 | curl | `curl -i` to the tablet address | 200, 403 | curl |
+| A1 | rg | external URLs in `www` | only the two named | rg |
+| A2 | bash | `git status --porcelain` in the site repo, before and after | same | bash |
+
+## Decisions
+
+- 2026-11-17 Harry: lineup comes from a Lineup Maker link; host card with a clock between acts; venue WiFi first, host hotspot as fallback; thin Kotlin shell approved.
+- 2026-11-17 Shell is a dumb store: `GET /api/state` (long poll), `POST /api/state` (compare and swap on a version, key in a header), static files. The reducer runs in the host page. This keeps Kotlin near 250 lines and lets a bun dev server stand in for the tablet.
+- 2026-11-17 Content is baked into the APK from the local site repo by `tools/pack.ts`. Upcoming events also refresh from the live `events.json` when the tablet happens to be online.
+- 2026-11-17 QR target: `https://inyourfacecomedy.ch/calendar/?utm_source=qr&utm_medium=referral&utm_campaign=stage-timer` (source `qr` is the site's own vocabulary for venue codes).
+- 2026-11-17 refined: lineup cards are stacked (photo, name, handle) in 3 or 4 columns; a side by side card cut the names and a 5 column grid cut the handles.
+- 2026-11-17 No second look by Max: local build, nothing published, no auth beyond a pairing key on a LAN.
+- 2026-11-17 Blocked: `adb devices` lists nothing although macOS sees SAMSUNG_Android on USB. USB debugging is off on the tablet; C15 to C19 wait on Harry.
+- 2026-11-17 Not built: start on boot and kiosk launcher (Android blocks background activity starts; making the app a Home launcher is a choice for Harry).
+
+## Verification
+
+- C1 to C6, C22: `bun test`, 20 pass, 0 fail (test/core.test.ts). C22 also in Chrome: restart then Undo put startedAt back; end set then Undo put the set screen and its start time back.
+- C7: pack.json holds 77 comedians, 0 missing photo files, 14 shows, 65 events.
+- C8, Antecedent: Chrome, display in a 1280x800 frame: logo, ADONIS, @adoniscomedy_, 5 MIN, clock 0:02; digit ink about 72% of the screen height (four digits), about 67% at 11:25 (five digits, stretched 1.22).
+- C9: at 11:25 on a 5 min set the body colour alternated rgb(110,15,15) and rgb(229,57,53), clock went 11:24 to 11:25, "+6:25 OVER" shown. C2 on screen: flash overlay on at 4:00, off by 4:03, digits yellow.
+- C10: host card showed YOUR HOST, HARRY FÜCKS, @harryf.cks, clock 0:03, NEXT AHMET BILGE @ahmetbilgecomedy 5 MIN.
+- C11: start, break and end screens read in Chrome: COMEDY BREW, logo, QR, lineup with photos and handles (9 and 12 people, no handle cut), Coming up list with six events; break dims the two acts already done.
+- C12, C20, C21: host page in a 390 px frame: no sideways scroll, big button 248 px tall, smallest button 44 px; start, end set, time 10 then 11, move later, spot default 5 to 6, plain timer 7 min all written to the state.
+- C13: display showed the set screen 22 ms after the START tap.
+- C14: `./gradlew assembleDebug` exit 0, app-debug.apk 11.4 MB with www inside.
+- C19 (dev shell only, so still open): POST without the key gave 403. The Kotlin path has not run yet.
+- A1: URLs in the built www: the QR target, events.json, the SVG namespace. Nothing else.
+- A2: `git status --porcelain` hash of the site repo is the same before and after.
+- A3: connect panel hidden on idle until the display was tapped.

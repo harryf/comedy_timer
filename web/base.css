@@ -1,0 +1,40 @@
+/* IYF design system tokens (tokens/colors.scss, typography.scss), fonts served from the tablet. */
+@font-face { font-family: "Anton"; src: url("/fonts/anton.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; font-display: block; }
+@font-face { font-family: "Anton"; src: url("/fonts/anton-ext.woff2") format("woff2"); unicode-range: U+0100-024F, U+1E00-1EFF; font-display: block; }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("/fonts/inter-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("/fonts/inter-500-ext.woff2") format("woff2"); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: "Inter"; font-weight: 700; src: url("/fonts/inter-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "Inter"; font-weight: 700; src: url("/fonts/inter-700-ext.woff2") format("woff2"); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: "Permanent Marker"; src: url("/fonts/marker.woff2") format("woff2"); }
+
+:root {
+  --brand-red: #E53935;
+  --brand-red-deep: #B71C1C;
+  --brand-red-glow: #FF5252;
+  --brand-yellow: #FFD54F;
+  --brand-yellow-hot: #FFB300;
+  --brand-cream: #FFF3E0;
+  --brand-ink: #0F0F10;
+  --brand-ink-soft: #2A2A2D;
+  --surface-dark-2: #1A1A1D;
+  --muted-on-dark: #A9A39A;
+  --success: #2E7D32;
+
+  --font-display: "Anton", "Impact", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-accent: "Permanent Marker", cursive;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--brand-ink);
+  color: var(--brand-cream);
+  font-family: var(--font-body);
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+}
+
+.avatar { display: inline-block; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: var(--brand-ink-soft); flex: none; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar--none { display: inline-grid; place-items: center; font-family: var(--font-display); color: var(--brand-yellow); container-type: inline-size; }

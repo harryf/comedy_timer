@@ -1,0 +1,421 @@
+// The host's phone page. One big button runs the show; everything else is
+// below it. All changes go through reduce() and are written to the tablet.
+
+import { clock, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
+import { parseLineupLink, type Pack } from "./core/lineup";
+import { Sync } from "./sync";
+import { at, esc } from "./ui";
+
+type Tab = "live" | "setup";
+type Sheet = { kind: "slot"; id: string } | { kind: "add" } | null;
+
+const root = document.getElementById("root")!;
+const sync = new Sync(() => render());
+
+let pack: Pack = { built: "", comedians: [], shows: [], events: [] };
+let tab: Tab = "live";
+let sheet: Sheet = null;
+let undo: { label: string; state: State; until: number } | null = null;
+let notice = "";
+let denied = false;
+let confirmClear = 0;
+
+// ---- pairing key: arrives once in the QR link, then lives on this phone ------
+const KEY_STORE = "timer-key";
+function readKey(): string {
+  const m = location.hash.match(/k=([A-Za-z0-9]+)/);
+  if (m) {
+    try {
+      localStorage.setItem(KEY_STORE, m[1]);
+    } catch {}
+    history.replaceState(null, "", location.pathname);
+    return m[1];
+  }
+  try {
+    return localStorage.getItem(KEY_STORE) ?? "";
+  } catch {
+    return "";
+  }
+}
+let key = readKey();
+sync.setKey(key);
+
+// ---- actions ---------------------------------------------------------------
+
+const UNDOABLE: Partial<Record<Action["type"], string>> = {
+  start: "Start",
+  endSet: "End set",
+  restart: "Restart clock",
+  screen: "Screen change",
+  removeSlot: "Remove act",
+  clearLineup: "Clear lineup",
+  loadLineup: "Load lineup",
+};
+
+async function act(action: Action) {
+  const before = await sync.dispatch(action);
+  if (!before) {
+    denied = !sync.online ? denied : true;
+    render();
+    return;
+  }
+  denied = false;
+  const label = UNDOABLE[action.type];
+  if (label) undo = { label, state: before, until: Date.now() + 10_000 };
+  render();
+}
+
+const slotOf = (s: State, id: string | null) => s.slots.find((x) => x.id === id) ?? null;
+
+// ---- views -----------------------------------------------------------------
+
+function statusLine(s: State): string {
+  const cur = slotOf(s, s.onStage);
+  switch (s.screen) {
+    case "set":
+      return cur ? esc(cur.name) : "Timer";
+    case "link":
+      return "Host card";
+    case "start":
+      return "Pre-show screen";
+    case "break":
+      return "Break screen";
+    case "end":
+      return "End screen";
+    default:
+      return "Logo";
+  }
+}
+
+function liveView(s: State): string {
+  const running = s.screen === "set" && s.timer;
+  const next = slotOf(s, s.nextId);
+  const hasLineup = s.slots.length > 0;
+
+  let big = "";
+  if (running) {
+    big = `<button class="big big--end" data-do="end"><b>${hasLineup ? "END SET" : "STOP"}</b><span>${hasLineup ? "back to host card" : "back to logo"}</span></button>`;
+  } else if (next) {
+    big = `<button class="big big--start" data-do="start"><b>START</b><span>${esc(next.name)} · ${minutesLabel(next.minutes)} min</span></button>`;
+  } else {
+    big = `<button class="big big--start" data-do="start-plain"><b>START TIMER</b><span>${minutesLabel(s.defaults.basic)} min${hasLineup ? " · all acts done" : ""}</span></button>`;
+  }
+
+  const tools = running
+    ? `<div class="row row--3">
+        <button class="btn" data-do="restart">Restart 0:00</button>
+        <button class="btn" data-do="adj" data-v="-60">− 1 min</button>
+        <button class="btn" data-do="adj" data-v="60">+ 1 min</button>
+      </div>`
+    : !next
+      ? `<div class="chips">${[3, 5, 7, 10, 15, 20]
+          .map((m) => `<button class="chip${s.defaults.basic === m ? " chip--on" : ""}" data-do="basic" data-v="${m}">${m}</button>`)
+          .join("")}<span class="chips__unit">min</span></div>`
+      : "";
+
+  const scr = (id: Exclude<Screen, "set">, label: string) =>
+    `<button class="btn btn--screen${s.screen === id ? " btn--on" : ""}" data-do="screen" data-v="${id}">${label}</button>`;
+  const screens = `<h2>Tablet screen</h2><div class="row row--${hasLineup ? 4 : 4}">
+      ${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", "Host") : scr("idle", "Logo")}
+    </div>`;
+
+  let list = "";
+  if (hasLineup) {
+    let half = 0;
+    const rows = s.slots
+      .map((x: Slot) => {
+        const state = x.id === s.onStage ? "on" : x.id === s.nextId && !running ? "next" : x.id === s.nextId ? "next" : x.done ? "done" : "";
+        const divider = x.half !== half && half !== 0 ? `<li class="interval">Interval</li>` : "";
+        half = x.half;
+        return `${divider}<li class="slot slot--${state}">
+          <button class="slot__main" data-do="next" data-v="${x.id}">
+            <i class="slot__mark">${state === "on" ? "ON" : state === "next" ? "NEXT" : x.done ? "✓" : ""}</i>
+            <span><b>${esc(x.name)}${x.role === "headliner" ? " ★" : ""}</b><small>${esc(at(x.handle))}</small></span>
+          </button>
+          <button class="slot__min" data-do="sheet" data-v="${x.id}"><b>${minutesLabel(x.minutes)}</b> min</button>
+        </li>`;
+      })
+      .join("");
+    list = `<h2>Lineup <small>tap a name to make it next, tap the time to change it</small></h2>
+      <ul class="slots">${rows}</ul>
+      <button class="btn btn--ghost" data-do="add">+ Add an act</button>`;
+  } else {
+    list = `<p class="hint">No lineup loaded: this is the plain timer. Load a lineup under Setup.</p>`;
+  }
+
+  return `
+    <section class="status" id="status">
+      <small>On the tablet</small>
+      <div class="status__row"><b>${statusLine(s)}</b><span id="mirror"></span></div>
+    </section>
+    ${big}
+    ${tools}
+    ${screens}
+    ${list}`;
+}
+
+const stepper = (name: string, value: number, label: string) => `
+  <label class="field field--step"><span>${label}</span>
+    <div class="step"><button class="btn" data-do="step" data-v="${name}:-1">−</button><output>${minutesLabel(value)} min</output><button class="btn" data-do="step" data-v="${name}:1">+</button></div>
+  </label>`;
+
+function setupView(s: State): string {
+  const host = s.hosts[0];
+  return `
+    <h2>Lineup Maker link</h2>
+    <textarea id="link" rows="3" placeholder="Paste the link from inyourfacecomedy.ch/lineup/"></textarea>
+    <button class="btn btn--primary" data-do="load">Load lineup</button>
+    ${notice ? `<p class="notice">${notice}</p>` : ""}
+
+    <h2>Show</h2>
+    <label class="field"><span>Show name</span><input id="showname" value="${esc(s.show.name)}" placeholder="Comedy Brew" list="shows"></label>
+    <datalist id="shows">${pack.shows.map((x) => `<option value="${esc(x.name)}">`).join("")}</datalist>
+    <label class="field"><span>Host</span><input id="hostname" value="${esc(s.hosts.map((h) => h.name).join(" & "))}" placeholder="Name" ${s.hosts.length > 1 ? "disabled" : ""}></label>
+    <label class="field"><span>Host Instagram</span><input id="hosthandle" value="${esc(host?.handle ?? "")}" placeholder="handle" autocapitalize="off" ${s.hosts.length > 1 ? "disabled" : ""}></label>
+    <button class="btn" data-do="saveshow">Save show details</button>
+
+    <h2>Default set times</h2>
+    ${stepper("spot", s.defaults.spot, "Spot")}
+    ${stepper("headliner", s.defaults.headliner, "Headliner ★")}
+    ${stepper("basic", s.defaults.basic, "Plain timer")}
+    <button class="btn" data-do="applydefaults">Apply to acts still to come</button>
+
+    <h2>Reset</h2>
+    <button class="btn btn--danger" data-do="clear">${confirmClear > Date.now() ? "Tap again to clear everything" : "Clear lineup"}</button>
+
+    <p class="hint">${key ? "This phone is paired with the tablet." : "Not paired."} Content pack: ${pack.comedians.length} comedians, built ${esc(pack.built.slice(0, 10))}.</p>`;
+}
+
+function sheetView(s: State): string {
+  if (!sheet) return "";
+  if (sheet.kind === "add") {
+    return `<div class="sheet" data-do="closesheet"><form class="sheet__card" id="addform">
+      <h2>Add an act</h2>
+      <label class="field"><span>Name</span><input id="addname" list="people" autocomplete="off" required></label>
+      <datalist id="people">${pack.comedians.map((c) => `<option value="${esc(c.name)}">`).join("")}</datalist>
+      <label class="field"><span>Instagram</span><input id="addhandle" autocapitalize="off" placeholder="filled in for known comedians"></label>
+      <button class="btn btn--primary" type="submit">Add to the end</button>
+      <button class="btn btn--ghost" type="button" data-do="closesheet!">Cancel</button>
+    </form></div>`;
+  }
+  const x = slotOf(s, sheet.id);
+  if (!x) return "";
+  const on = x.id === s.onStage;
+  return `<div class="sheet" data-do="closesheet"><div class="sheet__card">
+    <h2>${esc(x.name)}</h2>
+    <div class="step step--big"><button class="btn" data-do="min" data-v="-1">−</button><output>${minutesLabel(x.minutes)} min</output><button class="btn" data-do="min" data-v="1">+</button></div>
+    <div class="chips">${[3, 5, 7, 10, 12, 15, 20]
+      .map((m) => `<button class="chip${x.minutes === m ? " chip--on" : ""}" data-do="minset" data-v="${m}">${m}</button>`)
+      .join("")}</div>
+    <label class="field"><span>Name</span><input id="editname" value="${esc(x.name)}"></label>
+    <label class="field"><span>Instagram</span><input id="edithandle" value="${esc(x.handle)}" autocapitalize="off"></label>
+    <div class="row row--2">
+      <button class="btn" data-do="savename">Save name</button>
+      <button class="btn${x.role === "headliner" ? " btn--on" : ""}" data-do="role">★ Headliner</button>
+    </div>
+    <div class="row row--3">
+      <button class="btn" data-do="move" data-v="-1">↑ Earlier</button>
+      <button class="btn" data-do="move" data-v="1">↓ Later</button>
+      <button class="btn btn--danger" data-do="remove" ${on ? "disabled" : ""}>Remove</button>
+    </div>
+    <button class="btn btn--primary" data-do="closesheet!">Done</button>
+  </div></div>`;
+}
+
+function render() {
+  // Leave the page alone while someone is typing; the next change redraws it.
+  const active = document.activeElement;
+  if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") && root.contains(active) && !forceRender) return;
+  forceRender = false;
+  const s = sync.state;
+  const undoLive = undo && undo.until > Date.now();
+  root.innerHTML = `
+    <header class="top">
+      <img src="/logo.png" alt="">
+      <b>Stage Timer</b>
+      <i class="dot${sync.online ? " dot--ok" : ""}" title="${sync.online ? "connected" : "no connection"}"></i>
+      <nav>
+        <button class="tab${tab === "live" ? " tab--on" : ""}" data-do="tab" data-v="live">Live</button>
+        <button class="tab${tab === "setup" ? " tab--on" : ""}" data-do="tab" data-v="setup">Setup</button>
+      </nav>
+    </header>
+    ${!sync.online ? `<p class="banner">No connection to the tablet. Same WiFi?</p>` : ""}
+    ${!key || denied ? `<p class="banner">This phone is not paired. Tap the tablet screen and scan the QR code.</p>` : ""}
+    <main>${tab === "live" ? liveView(s) : setupView(s)}</main>
+    ${undoLive ? `<button class="undo" data-do="undo">Undo: ${undo!.label}</button>` : ""}
+    ${sheetView(s)}`;
+  tick();
+}
+let forceRender = false;
+const rerender = () => {
+  forceRender = true;
+  render();
+};
+
+function tick() {
+  const s = sync.state;
+  const mirror = document.getElementById("mirror");
+  const status = document.getElementById("status");
+  if (mirror && status) {
+    if (s.screen === "set" && s.timer) {
+      const c = clock(s.timer, s.defaults.warnSec, sync.now());
+      mirror.textContent = `${mmss(c.elapsedSec)} / ${minutesLabel(s.timer.limitSec / 60)} min`;
+      status.dataset.phase = c.phase;
+    } else {
+      mirror.textContent = s.screen === "link" || s.screen === "break" ? mmss((sync.now() - s.screenSince) / 1000) : "";
+      delete status.dataset.phase;
+    }
+  }
+  if (undo && undo.until <= Date.now()) {
+    undo = null;
+    render();
+  }
+}
+
+// ---- events ----------------------------------------------------------------
+
+const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
+
+root.addEventListener("click", (ev) => {
+  const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-do]");
+  if (!el) return;
+  const what = el.dataset.do!;
+  const v = el.dataset.v ?? "";
+  const s = sync.state;
+
+  // A tap on the dark backdrop closes the sheet; taps inside the card do not.
+  if (what === "closesheet") {
+    if (ev.target !== el) return;
+    sheet = null;
+    return rerender();
+  }
+  ev.preventDefault();
+
+  switch (what) {
+    case "tab":
+      tab = v as Tab;
+      notice = "";
+      return rerender();
+    case "start":
+      return void act({ type: "start" });
+    case "start-plain":
+      return void act({ type: "start", id: null });
+    case "end":
+      return void act({ type: "endSet" });
+    case "restart":
+      return void act({ type: "restart" });
+    case "adj":
+      return void act({ type: "adjust", deltaSec: Number(v) });
+    case "basic":
+      return void act({ type: "setDefaults", defaults: { basic: Number(v) } });
+    case "screen":
+      return void act({ type: "screen", screen: v as Exclude<Screen, "set"> });
+    case "next":
+      return void act({ type: "setNext", id: v });
+    case "sheet":
+      sheet = { kind: "slot", id: v };
+      return rerender();
+    case "add":
+      sheet = { kind: "add" };
+      return rerender();
+    case "closesheet!":
+      sheet = null;
+      return rerender();
+    case "undo": {
+      const u = undo;
+      undo = null;
+      if (u) void sync.restore(u.state).then(rerender);
+      return;
+    }
+    case "load": {
+      const parsed = parseLineupLink(val("link"), pack);
+      if (!parsed) {
+        notice = "That does not look like a Lineup Maker link.";
+        return rerender();
+      }
+      notice = `Loaded ${parsed.action.acts.length} acts.` + (parsed.unknown.length ? ` Not in the content pack (check name and handle): ${esc(parsed.unknown.join(", "))}.` : "");
+      tab = "live";
+      forceRender = true;
+      return void act(parsed.action);
+    }
+    case "saveshow": {
+      forceRender = true;
+      void act({ type: "setShowName", name: val("showname") }).then(() => {
+        if (sync.state.hosts.length <= 1) {
+          forceRender = true;
+          void act({ type: "setHost", name: val("hostname"), handle: val("hosthandle") });
+        }
+      });
+      return;
+    }
+    case "step": {
+      const [name, dir] = v.split(":") as ["spot" | "headliner" | "basic", string];
+      return void act({ type: "setDefaults", defaults: { [name]: Math.max(1, s.defaults[name] + Number(dir)) } });
+    }
+    case "applydefaults":
+      return void act({ type: "setDefaults", defaults: {}, apply: true });
+    case "clear":
+      if (confirmClear > Date.now()) {
+        confirmClear = 0;
+        return void act({ type: "clearLineup" });
+      }
+      confirmClear = Date.now() + 4000;
+      setTimeout(rerender, 4100);
+      return rerender();
+  }
+
+  if (sheet?.kind !== "slot") return;
+  const id = sheet.id;
+  const x = slotOf(s, id);
+  if (!x) return;
+  forceRender = true;
+  switch (what) {
+    case "min":
+      return void act({ type: "setMinutes", id, minutes: Math.max(1, Math.floor(x.minutes) + Number(v)) });
+    case "minset":
+      return void act({ type: "setMinutes", id, minutes: Number(v) });
+    case "savename":
+      return void act({ type: "editSlot", id, name: val("editname"), handle: val("edithandle") });
+    case "role":
+      return void act({ type: "editSlot", id, role: x.role === "headliner" ? "spot" : "headliner" });
+    case "move":
+      return void act({ type: "moveSlot", id, dir: Number(v) as -1 | 1 });
+    case "remove":
+      sheet = null;
+      return void act({ type: "removeSlot", id });
+  }
+});
+
+root.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const name = val("addname").trim();
+  if (!name) return;
+  const known = pack.comedians.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  sheet = null;
+  forceRender = true;
+  void act({
+    type: "addSlot",
+    name: known?.name ?? name,
+    handle: val("addhandle") || known?.handle || "",
+    slug: known?.slug,
+    photo: known?.photo || undefined,
+  });
+});
+
+// Fill the handle as soon as a known comedian is picked in the add sheet.
+root.addEventListener("input", (ev) => {
+  const t = ev.target as HTMLInputElement;
+  if (t.id !== "addname") return;
+  const known = pack.comedians.find((c) => c.name.toLowerCase() === t.value.trim().toLowerCase());
+  const handle = document.getElementById("addhandle") as HTMLInputElement | null;
+  if (known && handle && !handle.value) handle.value = known.handle;
+});
+
+(async () => {
+  try {
+    pack = await (await fetch("/pack/pack.json")).json();
+  } catch {}
+  render();
+  setInterval(tick, 250);
+  void sync.run();
+})();

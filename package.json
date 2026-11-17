@@ -1,0 +1,22 @@
+{
+  "name": "comedy-timer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "pack": "bun tools/pack.ts",
+    "build": "bun tools/build.ts",
+    "dev": "bun tools/dev.ts",
+    "apk": "bun tools/android.ts apk",
+    "deploy": "bun tools/android.ts deploy"
+  },
+  "dependencies": {
+    "@fontsource/anton": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/permanent-marker": "^5.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4"
+  }
+}
