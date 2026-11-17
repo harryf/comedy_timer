@@ -1,11 +1,11 @@
 ---
 phase: climbing
-progress: 21/26
+progress: 25/26
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-17T18:35:00+01:00
+updated: 2026-11-17T18:50:00+01:00
 ---
 
 ## Problem
@@ -55,11 +55,11 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - [x] C12: The host page at 390 px runs a whole show from one large button (start, end set, start), with screen buttons for start, break and end.
 - [x] C13: A tap on the host page changes the display within one second.
 - [x] C14: `./gradlew assembleDebug` exits 0 and produces an APK.
-- [ ] C15: The app is installed on the Tab A11+ and the display renders there (after: C14).
-- [ ] C16: The tablet screen stays on while the app is in front (after: C15).
+- [x] C15: The app is installed on the Tab A11+ and the display renders there (after: C14).
+- [x] C16: The tablet screen stays on while the app is in front (after: C15).
 - [ ] C17: The host page loads from another device over WiFi at the tablet's address (after: C15).
-- [ ] C18: State survives an app restart: a running clock is still running with the same start time (after: C15).
-- [ ] C19: A write without the pairing key is refused with 403.
+- [x] C18: State survives an app restart: a running clock is still running with the same start time (after: C15).
+- [x] C19: A write without the pairing key is refused with 403.
 - [x] C20: The lineup can be edited from the host page: rename, retime, add a walk-in, remove, reorder.
 - [x] C21: Role default times (spot, headliner, basic timer) can be set from the host page.
 - [x] C22: Restart and end set each offer an undo that restores the previous state.
@@ -71,7 +71,8 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 ## Not yet specified
 
 - Whether venue WiFi at ROBIN's and OTRO lets a phone reach the tablet (client isolation). Fallback is the host's phone hotspot.
-- Whether this Tab A11+ can open its own hotspot (WiFi only models usually cannot).
+- Whether this Tab A11+ can open its own hotspot: it is the WiFi only SM-X230, yet dumpsys wifi shows a saved access point name, so it may. Untested.
+- System bars: one capture 3 s after switching back from Settings showed the status bar and taskbar over the app; the first launch showed none. Recheck once the tablet is left alone; if they stay, re-hide on inset changes.
 - Over-the-air content refresh for comedians (needs a JSON on the public site).
 - Mounting, power and brightness in the real room.
 
@@ -98,6 +99,8 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - 2026-11-17 refined: lineup cards are stacked (photo, name, handle) in 3 or 4 columns; a side by side card cut the names and a 5 column grid cut the handles.
 - 2026-11-17 No second look by Max: local build, nothing published, no auth beyond a pairing key on a LAN.
 - 2026-11-17 Blocked: `adb devices` lists nothing although macOS sees SAMSUNG_Android on USB. USB debugging is off on the tablet; C15 to C19 wait on Harry.
+- 2026-11-17 18:42 Harry turned USB debugging on; deployed to SM-X230 (Android 16, 1920x1200). Private repo github.com/harryf/comedy_timer on his word.
+- 2026-11-17 USB forward moved to Mac port 18080: 8080 on the Mac belongs to another service (it answered 401).
 - 2026-11-17 Not built: start on boot and kiosk launcher (Android blocks background activity starts; making the app a Home launcher is a choice for Harry).
 
 ## Verification
@@ -115,3 +118,8 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - A1: URLs in the built www: the QR target, events.json, the SVG namespace. Nothing else.
 - A2: `git status --porcelain` hash of the site repo is the same before and after.
 - A3: connect panel hidden on idle until the display was tapped.
+- C15: `adb install` Success on SM-X230; screencap read: idle screen with logo full screen, then set screen ADONIS, @adoniscomedy_, 5 MIN, clock 0:17 in the tablet WebView.
+- C16: dumpsys power shows SCREEN_BRIGHT_WAKE_LOCK held for ch.inyourfacecomedy.timer and mHoldScreenWindow is MainActivity while it is in front. Caveat: the tablet also has "stay awake while charging" on, so no timed test past the 30 s timeout on battery was run.
+- C18: state before and after `am force-stop` plus relaunch: v 2, screen set, startedAt 1794937417928 both times.
+- C19: on the tablet over USB forward: POST with no key 403, wrong key 403, right key 200.
+- C17 open: the tablet has no WiFi address yet (only lo); Harry was in the WiFi settings at 18:45.
