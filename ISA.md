@@ -1,6 +1,6 @@
 ---
 phase: climbing
-progress: 31/32
+progress: 32/34
 iteration: 2
 task: stage timer tablet app with host remote
 slug: comedy-timer
@@ -68,6 +68,8 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - [x] C24: A content refresh takes names, handles, shows and dates from the site and fetches only photos that are new or changed; a failed photo is retried next time.
 - [x] C25: The logo screen and the host Setup tab show the app version, commit, build time and content freshness.
 - [x] A4: Anti: the mirror endpoint refuses a missing key, any host other than inyourfacecomedy.ch, and any path outside the pack folder.
+- [ ] C28: After 30 minutes with no host connected, a phone on the same WiFi reaches the tablet on the first try.
+- [x] C29: The tablet sends a keep-alive broadcast every few seconds while the app runs.
 - [ ] C26: The refreshed app (v1.1.0) is installed on the tablet and its logo screen shows the version line (after: C25).
 - [x] C27: A refresh run on the tablet itself reports the comedian count from the live site (after: C26).
 - [x] Antecedent: on the set screen the clock digits are at least half the screen height, so they read from 6 m on an 11 inch panel.
@@ -113,6 +115,7 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - 2026-11-17 The site health check had one failure before and after the new page ("jokesjokesjokes: emits Event JSON-LD", tonight's show had started). Not caused by this work, left alone.
 - 2026-11-17 20:15 Install not possible: the tablet is at the show, not on USB and not on the Mac's network. C26 and C27 wait for it.
 - 2026-11-17 20:15 Deployed v1.1.0 once the tablet was back on USB with debugging on (it had come up as file transfer only). C26 stays open on one point: the tablet was on the pre-show screen for the running show, so the version line on the logo screen was not looked at there; I did not switch the screen.
+- 2026-11-17 20:17 Harry could not reach the tablet over WiFi. Reproduced from the Mac (ARP incomplete) while USB answered 200; it recovered when the tablet sent traffic. Cause is a guess: the network forgets an idle tablet. 20:20 Harry: "add the keep-alive fix and deploy - right now it's unusable". Shipped v1.1.1 mid-show on that word.
 - 2026-11-17 Not built: start on boot and kiosk launcher (Android blocks background activity starts; making the app a Home launcher is a choice for Harry).
 
 ## Verification
@@ -141,3 +144,5 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - A4: dev shell: no key 403; example.com item and "../escape.json" item both ok:false. The Kotlin checks are the same rules but have not run on the tablet yet (covered by C27).
 - C26 (part): `adb install` Success; `dumpsys package` versionName=1.1.0; the tablet serves version.json 1.1.0 (bfd0228). State kept across the install: v 81, pre-show screen, host Woocash. Screencap read: app in front, full screen, no system bars. Version line on the logo screen not yet seen on the tablet.
 - C27: 11 s after the install the tablet's pack.json carried refreshed 2026-11-17T19:15:18Z with 77 comedians, 14 shows, 65 events, and the tablet served its mirrored site-comedians.json (200, 21 KB): the Kotlin fetch ran against the live site. Mirror without the key on the tablet: 403.
+- C29: v1.1.1 (8a527af) on the tablet; a UDP listener on the Mac heard "stage-timer" from the tablet's address twice in 10 s. State before and after the install: v 81, pre-show, 8 acts.
+- C28 open: needs a cold connect after a long idle; not possible mid-show.

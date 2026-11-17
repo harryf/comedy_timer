@@ -33,6 +33,7 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 
 - The website is served by Netlify with no `Access-Control-Allow-Origin` header, so a page on the tablet cannot fetch it. That is why the shell does the fetching. Do not move the refresh into page `fetch()` calls.
 - `/comedians.json` is a page in the site repo (`pages/comedians.json`, added 2026-11-17 for this app). Its `updated` field is the comedian's `last_modified_at`; the tablet fetches a photo again only when it changes.
+- Venue WiFi can lose an idle tablet (2026-11-17, ROBIN's): other devices got no answer until the tablet sent traffic itself. `TimerApp.startKeepAlive()` in `MainActivity.kt` sends a UDP broadcast and a packet to the router every 3 s (port 47474) and holds a MulticastLock. Do not remove it. To see it from the Mac, listen on UDP 47474.
 - Port 8080 on Harry's Mac belongs to another service: use a different port for `bun run dev` (8099 worked) and 18080 for the USB forward.
 - NanoHTTPD's body parser assumes ASCII; the server reads the raw request bytes itself so names like Fücks survive.
 - Toolchain: `brew` openjdk@17, gradle, casks android-platform-tools and android-commandlinetools; SDK at `$(brew --prefix)/share/android-commandlinetools`. Gradle wrapper 8.11.1, AGP 8.7.3, Kotlin 2.0.21. `tools/android.ts` sets `JAVA_HOME` and `ANDROID_HOME` itself.
