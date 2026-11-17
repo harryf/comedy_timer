@@ -1,11 +1,11 @@
 ---
-phase: climbing
+phase: complete
 progress: 26/26
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-17T18:50:00+01:00
+updated: 2026-11-17T19:55:00+01:00
 ---
 
 ## Problem
@@ -101,6 +101,7 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - 2026-11-17 Blocked: `adb devices` lists nothing although macOS sees SAMSUNG_Android on USB. USB debugging is off on the tablet; C15 to C19 wait on Harry.
 - 2026-11-17 18:42 Harry turned USB debugging on; deployed to SM-X230 (Android 16, 1920x1200). Private repo github.com/harryf/comedy_timer on his word.
 - 2026-11-17 USB forward moved to Mac port 18080: 8080 on the Mac belongs to another service (it answered 401).
+- 2026-11-17 19:52 Harry: "This was amazing! It already works." First real use the same night at Jokes, Jokes, Jokes. Minor improvements to follow in a later session.
 - 2026-11-17 Not built: start on boot and kiosk launcher (Android blocks background activity starts; making the app a Home launcher is a choice for Harry).
 
 ## Verification

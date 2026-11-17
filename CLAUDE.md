@@ -1,0 +1,40 @@
+# Stage Timer (comedy_timer)
+
+Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, WiFi only, Android 16, 1920x1200, CSS viewport 1280x800) hangs opposite the stage and shows the comedian their time; the host drives it from a phone browser. `README.md` has the user view, `ISA.md` the claims and evidence.
+
+## Shape
+
+- `android/`: thin Kotlin shell, package `ch.inyourfacecomedy.timer`. `TimerServer.kt` (NanoHTTPD on port 8080) is a dumb store: one JSON state document plus a version, saved to `filesDir/state.json`, and the static web app from `assets/www`. `MainActivity.kt` is a full screen WebView on `http://127.0.0.1:8080/display.html`, screen always on, full brightness. No timer logic lives in Kotlin.
+- `src/core/state.ts`: the whole show as one `State`, changed only through `reduce(state, action, now)`. A clock is `startedAt` plus `limitSec`; nothing ticks. `clock()` gives phase `ok`, `warn`, `over` and the one flash window.
+- `src/core/lineup.ts`: parses a Lineup Maker 2000 link (`show`, `host`, `first`, `second`, `lineup`, `headliner`) against the content pack.
+- `src/sync.ts`: long polls `GET /api/state?wait=<v>`, writes with `POST /api/state?v=<v>` (compare and swap, header `X-Timer-Key`). The reducer runs in the host page; the tablet only stores.
+- `src/display.ts` + `web/display.css`: the tablet screen (set, link, start, break, end, idle; connect panel on tap).
+- `src/host.ts` + `web/host.css`: the phone page (Live and Setup tabs, slot sheet, undo).
+- `tools/pack.ts`: content pack from the site repo, read only (`$IYF_SITE`, default `~/Code/personal/inyourfacecomedy`): comedians, 480 px photos, show names, events. Output `pack/` is generated and gitignored, as is `android/app/src/main/assets/www/`.
+- `tools/dev.ts`: bun stand-in for the Kotlin server with the same API (key `dev`).
+
+## Commands
+
+`bun test`, `bun run pack`, `bun run build`, `bun run dev [port]`, `bun run apk`, `bun run deploy` (pack, build, gradle, `adb install -r`, launch), `bun tools/android.ts forward` (tablet port 8080 on Mac port 18080 over USB).
+
+## Rules for changes
+
+- Logic changes go in `src/core/` with a test first. Kotlin stays a store; if a feature seems to need Kotlin logic, look for a way to do it in the pages.
+- `State` is persisted on the tablet. A changed shape must still read an old saved document, or `initialState()` must be merged in on load.
+- The display must render with no network. Only two outside addresses are allowed in the built `www`: the QR target and the optional `events.json` refresh.
+- The pairing key never goes in chat, logs or commits. It lives in the app's SharedPreferences and reaches a phone only through the on-tablet QR code. `/api/info` answers to the tablet itself only.
+- The site repo is read only from here.
+- Verify UI in a real browser against `bun run dev` (display in a 1280x800 frame, host in a 390 px frame), then on the tablet with `adb exec-out screencap -p`.
+
+## Gotchas found
+
+- Port 8080 on Harry's Mac belongs to another service: use a different port for `bun run dev` (8099 worked) and 18080 for the USB forward.
+- NanoHTTPD's body parser assumes ASCII; the server reads the raw request bytes itself so names like Fücks survive.
+- Toolchain: `brew` openjdk@17, gradle, casks android-platform-tools and android-commandlinetools; SDK at `$(brew --prefix)/share/android-commandlinetools`. Gradle wrapper 8.11.1, AGP 8.7.3, Kotlin 2.0.21. `tools/android.ts` sets `JAVA_HOME` and `ANDROID_HOME` itself.
+- The tablet gets a new address on every network; the host rescans the QR code there.
+- adb authorisation on the tablet expires after 7 days without a connection (developer option "Disable adb authorisation timeout" is off).
+- `adb shell am start` takes the screen away from whoever is using the tablet. Never run it, a force-stop or a deploy during a show.
+
+## Open
+
+See `ISA.md` "Not yet specified" and `~/.myos/MYOS/USER/PROJECTS/comedy-timer.md`.
