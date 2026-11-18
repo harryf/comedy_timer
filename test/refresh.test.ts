@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { applyPhotos, planPack, type SiteComedians, type SiteEvents } from "../src/refresh";
+import { applyFlyers, applyPhotos, flyerPath, planPack, type SiteComedians, type SiteEvents } from "../src/refresh";
 import type { Pack } from "../src/core/lineup";
 
 const old: Pack = {
@@ -9,7 +9,7 @@ const old: Pack = {
     { slug: "nik", name: "Nik", handle: "nik", photo: "pack/photos/nik.jpg", v: "A" },
     { slug: "gone", name: "Gone", handle: "gone", photo: "pack/photos/gone.jpg", v: "A" },
   ],
-  shows: [{ slug: "comedybrew", name: "Comedy Brew", hosts: [] }],
+  shows: [{ slug: "comedybrew", name: "Comedy Brew", hosts: [], tagline: "Open mic", flyer: "pack/flyers/comedybrew.jpg", flyerSrc: "https://inyourfacecomedy.ch/assets/img/thumbs/comedybrew.png" }],
   events: [{ show: "comedybrew", name: "Comedy Brew", start: "2026-11-19T19:30:00+01:00", venue: "ROBIN's" }],
 };
 
@@ -27,7 +27,8 @@ const site: SiteComedians = {
 
 const siteEvents: SiteEvents = {
   events: [
-    { show: "tall-order", name: "Tall Order", start: "2026-11-24T20:00:00+01:00", venue_name: "ROBIN's" },
+    { show: "tall-order", name: "Tall Order", start: "2026-11-24T20:00:00+01:00", venue_name: "ROBIN's", url: "https://inyourfacecomedy.ch/tall-order/", image: "https://inyourfacecomedy.ch/assets/img/uploads/tall_wide.png", thumbnail: "https://inyourfacecomedy.ch/assets/img/uploads/tall.webp" },
+    { show: "comedybrew", name: "Comedy Brew", start: "2026-11-26T19:30:00+01:00", venue_name: "ROBIN's", url: "https://inyourfacecomedy.ch/comedybrew/", thumbnail: "https://inyourfacecomedy.ch/assets/img/thumbs/comedybrew.png" },
     { show: "x", name: "Off", start: "2026-11-25T20:00:00+01:00", venue_name: "ROBIN's", status: "EventCancelled" },
   ],
 };
@@ -39,7 +40,21 @@ test("plan: text follows the site, only new or changed photos are fetched", () =
   expect(pack.comedians[0]).toMatchObject({ name: "Joana B", handle: "joana.b", photo: "pack/photos/joana.jpg", v: "A" });
   expect(wanted.map((w) => w.slug)).toEqual(["nik", "new.one"]);
   expect(pack.shows.map((s) => s.slug)).toEqual(["comedybrew", "tall-order"]);
-  expect(pack.events).toEqual([{ show: "tall-order", name: "Tall Order", start: "2026-11-24T20:00:00+01:00", venue: "ROBIN's" }]);
+  expect(pack.events.map((e) => e.show)).toEqual(["tall-order", "comedybrew"]);
+});
+
+test("flyers: a show keeps its tagline and flyer, only a new or changed flyer is fetched", () => {
+  const { pack, flyers } = planPack(old, site, siteEvents, "NOW");
+  expect(pack.shows[0]).toMatchObject({ slug: "comedybrew", hosts: ["joana"], tagline: "Open mic", flyer: "pack/flyers/comedybrew.jpg", url: "https://inyourfacecomedy.ch/comedybrew/" });
+  expect(flyers).toEqual([{ slug: "tall-order", url: "https://inyourfacecomedy.ch/assets/img/uploads/tall.webp", path: "flyers/tall-order.webp" }]);
+  const failed = applyFlyers(pack, flyers, new Set());
+  expect(failed.shows[1].flyer).toBeUndefined();
+  expect(planPack(failed, site, siteEvents, "LATER").flyers.length).toBe(1);
+  const next = applyFlyers(pack, flyers, new Set(["tall-order"]));
+  expect(next.shows[1]).toMatchObject({ flyer: "pack/flyers/tall-order.webp", flyerSrc: "https://inyourfacecomedy.ch/assets/img/uploads/tall.webp" });
+  expect(planPack(next, site, siteEvents, "LATER").flyers).toEqual([]);
+  expect(flyerPath("x", "https://inyourfacecomedy.ch/a.gif")).toBe("");
+  expect(flyerPath("../x", "https://inyourfacecomedy.ch/a.png")).toBe("");
 });
 
 test("a photo that failed keeps its old file and old stamp, so it is retried", () => {

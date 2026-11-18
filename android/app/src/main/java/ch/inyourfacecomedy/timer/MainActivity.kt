@@ -6,12 +6,17 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Color
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.wifi.WifiManager
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InterfaceAddress
 import java.net.NetworkInterface
+import java.nio.ByteBuffer
+import kotlin.random.Random
 import kotlin.concurrent.thread
 import android.os.Bundle
 import android.os.Handler
@@ -33,6 +38,10 @@ private const val TAG = "StageTimer"
 
 /** The server lives as long as the process, not as long as one screen. */
 class TimerApp : Application() {
+    // Kept in a field on purpose: a MulticastLock that is garbage collected releases itself,
+    // which is how the v1.1.1 lock was lost (seen in dumpsys wifi, 2026-11-18).
+    private var multicastLock: WifiManager.MulticastLock? = null
+
     override fun onCreate() {
         super.onCreate()
         try {
@@ -40,20 +49,46 @@ class TimerApp : Application() {
         } catch (e: Exception) {
             Log.e(TAG, "server did not start on port $PORT", e)
         }
+        watchNetwork()
         startKeepAlive()
     }
 
+    private fun watchNetwork() {
+        try {
+            val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = NetLog.event("network up")
+                override fun onLost(network: Network) = NetLog.event("network lost")
+                override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
+                    val address = link.linkAddresses.firstOrNull { it.address is Inet4Address }?.address?.hostAddress ?: "none"
+                    NetLog.event("address $address on ${link.interfaceName}")
+                }
+            })
+        } catch (e: Exception) {
+            Log.w(TAG, "no network callback", e)
+        }
+    }
+
     /**
-     * An idle tablet sends nothing, and the venue network then loses track of it:
-     * phones get no answer although the app is running (seen 2026-11-17). So the
-     * tablet speaks every few seconds: one small broadcast, which every access
-     * point and switch on the network sees, and one packet to the router.
+     * At ROBIN's the tablet stayed connected to the WiFi all night, yet phones could
+     * not find it: address lookups (ARP) for the tablet went unanswered until the
+     * tablet itself started a conversation (2026-11-17). So the tablet starts one
+     * every few seconds:
+     *  - a packet to every phone that has talked to it, which keeps that path warm;
+     *  - a packet to a random address on the WiFi, which makes Android broadcast an
+     *    ARP request carrying the tablet's own address, so the access point and
+     *    every device relearn where the tablet is;
+     *  - a broadcast and a packet to the router, as before.
      */
     private fun startKeepAlive() {
         try {
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            // Without this lock Android may drop broadcast frames sent to the tablet.
-            wifi.createMulticastLock("stage-timer").apply { setReferenceCounted(false) }.acquire()
+            // Without this lock Android filters broadcast frames sent to the tablet and lets the radio sleep longer.
+            multicastLock = wifi.createMulticastLock("stage-timer").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            NetLog.multicastLock = multicastLock?.isHeld == true
         } catch (e: Exception) {
             Log.w(TAG, "no multicast lock", e)
         }
@@ -69,27 +104,58 @@ class TimerApp : Application() {
                         }
                     }
                     failures = 0
+                    NetLog.sent++
+                    NetLog.multicastLock = multicastLock?.isHeld == true
                 } catch (e: Exception) {
                     // No WiFi is normal while setting up; say so once, not every three seconds.
                     if (failures++ == 0) Log.w(TAG, "keep-alive not sent: ${e.message}")
+                    NetLog.failed++
+                    NetLog.lastError = e.message ?: e.javaClass.simpleName
                 }
                 Thread.sleep(KEEP_ALIVE_MS)
             }
         }
     }
 
-    /** The WiFi broadcast address plus the router, for whatever network the tablet is on now. */
+    /** Broadcast, a random neighbour, the router and every known phone, for whatever network the tablet is on now. */
     private fun keepAliveTargets(): List<InetAddress> {
         val targets = mutableListOf<InetAddress>()
         for (nic in NetworkInterface.getNetworkInterfaces()) {
             if (!nic.isUp || nic.isLoopback) continue
-            for (address in nic.interfaceAddresses) address.broadcast?.let { targets.add(it) }
+            for (address in nic.interfaceAddresses) {
+                address.broadcast?.let { targets.add(it) }
+                randomNeighbour(address)?.let { targets.add(it) }
+            }
+        }
+        for (ip in NetLog.recentClients()) {
+            try {
+                targets.add(InetAddress.getByName(ip))
+            } catch (e: Exception) {
+                // Not an address we can send to; skip it.
+            }
         }
         val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         connectivity.getLinkProperties(connectivity.activeNetwork)?.routes
             ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
-            ?.gateway?.let { targets.add(it) }
+            ?.gateway?.let {
+                targets.add(it)
+                NetLog.gateway = it.hostAddress ?: ""
+            }
         return targets
+    }
+
+    /**
+     * Some other address on the same WiFi. Nobody needs to live there: sending to an
+     * address Android has not resolved makes it broadcast "who has X? tell <tablet>".
+     */
+    private fun randomNeighbour(own: InterfaceAddress): InetAddress? {
+        val address = own.address as? Inet4Address ?: return null
+        val hostBits = 32 - own.networkPrefixLength
+        if (hostBits < 2 || hostBits > 16) return null
+        val ip = ByteBuffer.wrap(address.address).int
+        val candidate = (ip and (-1 shl hostBits)) or (1 + Random.nextInt((1 shl hostBits) - 2))
+        if (candidate == ip) return null
+        return InetAddress.getByAddress(ByteBuffer.allocate(4).putInt(candidate).array())
     }
 
     private companion object {

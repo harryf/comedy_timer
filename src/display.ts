@@ -1,26 +1,40 @@
 // The tablet screen. Reads the shared state and draws one of: the set clock,
-// the host card, a room-facing promo screen (start, break, end) or idle.
+// the host card, a room-facing slide (pre-show, break, end) or the logo. A gear
+// in the corner opens the settings drawer; with local control on, a tap brings
+// up start, end set and screen buttons.
 
-import { clock, mmss, minutesLabel, type Person, type Slot, type State } from "./core/state";
-import type { Pack, PackEvent } from "./core/lineup";
+import { clock, mmss, minutesLabel, type Action, type Person, type Screen, type State } from "./core/state";
+import type { Pack, PackEvent, PackShow } from "./core/lineup";
+import { HOLD_MS, SLIDE_MS, slidesFor, type Slide } from "./core/slides";
 import { Sync } from "./sync";
-import { at, avatar, esc, qrSvg, SITE_HANDLE, SITE_LABEL, SITE_QR, versionLine, type Version } from "./ui";
+import { at, avatar, esc, FOLLOW_QR, igUrl, qrSvg, SITE_HANDLE, SITE_LABEL, SITE_QR, tracked, versionLine, type Version } from "./ui";
 import { refreshContent } from "./refresh";
 
-const SLIDE_MS = 14_000;
-const CONNECT_MS = 120_000;
+const GEAR_HOLD_MS = 900;
+const STRIP_MS = 8_000;
+const DRAWER_IDLE_MS = 180_000;
+const UNDO_MS = 10_000;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = $("root");
 const flashEl = $("flash");
-const connectEl = $("connect");
+const gearEl = $("gear");
+const stripEl = $("strip");
+const drawerEl = $("drawer");
+const toastEl = $("toast");
 
 let pack: Pack = { built: "", comedians: [], shows: [], events: [] };
-let events: PackEvent[] = [];
 let info: { ip: string; port: number; key: string } | null = null;
 let version: Version | null = null;
-let connectUntil = 0;
 let drawn = "";
+
+/** Where the slide show is. Local to this screen: there is one tablet. */
+let deck = { key: "", index: 0, since: 0, holdUntil: 0 };
+let stripUntil = 0;
+let stripDrawn = "";
+let undo: { state: State; until: number } | null = null;
+let drawer: { tab: "control" | "remote"; touched: number } | null = null;
+let drawerDrawn = "";
 
 const sync = new Sync(() => frame());
 
@@ -125,70 +139,88 @@ function linkScreen(s: State): string {
   </section>`;
 }
 
-function upcoming(now: number): PackEvent[] {
-  return events
-    .filter((e) => Date.parse(e.start) > now)
-    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
-    .slice(0, 6);
-}
-
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Zurich" });
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" });
 
-function personCard(p: Person, tag: string, dim: boolean): string {
-  return `<li class="card${dim ? " card--dim" : ""}">
-    ${avatar(p, "avatar card__photo")}
-    ${tag ? `<span class="card__tag">${tag}</span>` : ""}
-    <b>${esc(p.name)}</b>
-    <small>${esc(at(p.handle))}</small>
-  </li>`;
+/** Anton is narrow, but a long title still has to fit a 37vw column in three lines. */
+const titleSize = (text: string) => (text.length <= 11 ? 12 : text.length <= 20 ? 10 : text.length <= 32 ? 8 : 6.4);
+
+const flyerArt = (show: PackShow | null) =>
+  show?.flyer ? `<img class="slide__flyer" src="/${esc(show.flyer)}" alt="">` : `<img class="slide__nologo" src="/logo-spin.gif" alt="">`;
+
+function qrBlock(url: string, caption: string, small: string): string {
+  return `<div class="slide__scan">
+    <div class="slide__qr">${qrSvg(url)}</div>
+    <div class="slide__cta"><b>${caption}</b><small>${esc(small)}</small></div>
+  </div>`;
 }
 
-function promoScreen(s: State, slide: "lineup" | "upcoming" | "plain", now: number): string {
-  const kind = s.screen as "start" | "break" | "end";
-  const eyebrow = { start: "Tonight", break: "Break, back soon", end: "That's the show. Thank you!" }[kind];
-  const people = s.hosts.length + s.slots.length;
-  const cols = people <= 3 ? Math.max(people, 1) : people <= 9 ? 3 : people <= 16 ? 4 : 5;
-  const rows = Math.ceil(people / cols) || 1;
+function slideHtml(s: State, slide: Slide, index: number, count: number): string {
+  let art = "";
+  let eyebrow = "";
+  let title = "";
+  let lines = "";
+  let scan = "";
+  let mod: string = slide.kind;
 
-  let body = "";
-  if (slide === "lineup") {
-    const head = kind === "end" ? "Follow tonight's comedians" : kind === "break" ? "On tonight" : "On stage tonight";
-    body = `<h2 class="promo__sub">${head}</h2>
-      <ul class="cards" style="--cols:${cols};--rows:${rows};--name:${cols >= 4 ? 4 : 4.8}vh;--handle:${cols >= 5 ? 1.9 : cols === 4 ? 2.4 : 2.9}vh">
-        ${s.hosts.map((h) => personCard(h, "HOST", false)).join("")}
-        ${s.slots.map((x: Slot) => personCard(x, "", kind === "break" && x.done)).join("")}
-      </ul>`;
-  } else if (slide === "upcoming") {
-    body = `<h2 class="promo__sub">Coming up</h2>
-      <ul class="events">
-        ${upcoming(now)
-          .map((e) => {
-            const d = new Date(e.start);
-            return `<li><span class="events__date">${dayFmt.format(d)}<small>${timeFmt.format(d)}</small></span><b>${esc(e.name)}</b><em>${esc(e.venue)}</em></li>`;
-          })
-          .join("")}
-      </ul>`;
+  if (slide.kind === "flyer") {
+    mod = `flyer slide--${slide.mode}`;
+    const stamp = slide.mode === "break" ? "BREAK" : slide.mode === "end" ? "THANK YOU!" : "";
+    art = flyerArt(slide.show) + (stamp ? `<div class="stamp stamp--${slide.mode}">${stamp}</div>` : "");
+    title = s.show.name || slide.show?.name || "IN YOUR FACE Comedy";
+    if (slide.mode === "start") {
+      eyebrow = "Tonight";
+      if (slide.show?.tagline) lines += `<p class="slide__tag">${esc(slide.show.tagline)}</p>`;
+      if (slide.startsAt) lines += `<p class="slide__when">Starts <b>${timeFmt.format(new Date(slide.startsAt))}</b></p>`;
+      scan = qrBlock(FOLLOW_QR, "Follow us", "@" + SITE_HANDLE);
+    } else if (slide.mode === "break") {
+      eyebrow = `Back soon <span id="clock" class="slide__clock"></span>`;
+      lines = `<p class="slide__tag">Grab a drink. We go again in a few minutes.</p>`;
+      scan = qrBlock(FOLLOW_QR, "Follow us", "@" + SITE_HANDLE);
+    } else {
+      eyebrow = "That's the show";
+      lines = `<p class="slide__tag">Thank you for coming. See you at the next one.</p>`;
+      scan = qrBlock(FOLLOW_QR, "Follow us", "for the next show");
+    }
+  } else if (slide.kind === "person") {
+    const p = slide.person;
+    art = p.photo ? `<img class="slide__photo" src="/${esc(p.photo)}" alt="">` : avatar(p, "avatar slide__initials");
+    eyebrow = slide.role === "host" ? (s.screen === "end" ? "Your host" : "Your host tonight") : "Who you saw";
+    title = p.name;
+    lines = p.handle ? `<p class="slide__handle">${esc(at(p.handle))}</p>` : "";
+    scan = p.handle ? qrBlock(igUrl(p.handle), "Follow", "on Instagram") : qrBlock(FOLLOW_QR, "Follow us", "@" + SITE_HANDLE);
+  } else if (slide.kind === "show") {
+    const d = new Date(slide.event.start);
+    art = flyerArt(slide.show);
+    eyebrow = "Coming up";
+    title = slide.event.name;
+    lines = `<p class="slide__when"><b>${dayFmt.format(d)}</b> ${timeFmt.format(d)}</p><p class="slide__tag">${esc(slide.event.venue)}</p>`;
+    scan = qrBlock(tracked(slide.show?.url || `https://${SITE_LABEL}/${slide.event.show}/`), "Find out more", SITE_LABEL);
   } else {
-    body = `<div class="plain"><p>Live stand-up comedy in Zürich</p><p class="plain__big">${SITE_LABEL}</p></div>`;
+    art = `<div class="slide__list"><h2>Coming up</h2><ul class="events">${slide.events
+      .map((e: PackEvent) => {
+        const d = new Date(e.start);
+        return `<li><span class="events__date">${dayFmt.format(d)}<small>${timeFmt.format(d)}</small></span><b>${esc(e.name)}</b><em>${esc(e.venue)}</em></li>`;
+      })
+      .join("")}</ul></div>`;
+    eyebrow = "More shows";
+    title = "Every week";
+    lines = `<p class="slide__tag">English stand-up comedy in Zürich</p>`;
+    scan = qrBlock(SITE_QR, "All dates", SITE_LABEL);
   }
 
+  const dots = count > 1 ? `<div class="dots">${Array.from({ length: count }, (_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}<span id="hold"></span></div>` : "";
   return `
-  <section class="promo promo--${kind}">
-    <div class="promo__main">
-      <header class="promo__head">
-        <div class="eyebrow eyebrow--marker">${eyebrow}${kind === "break" ? ` <span id="clock" class="promo__clock"></span>` : ""}</div>
-        <h1 class="promo__title">${esc(s.show.name || "IN YOUR FACE Comedy")}</h1>
-      </header>
-      <div class="promo__body">${body}</div>
+  <section class="slide slide--${mod}">
+    <div class="slide__art">${art}${dots}</div>
+    <div class="slide__info">
+      <div class="slide__top">
+        <div class="slide__head"><div class="eyebrow eyebrow--marker">${eyebrow}</div><img class="slide__logo" src="/logo.png" alt=""></div>
+        <h1 class="slide__title" style="font-size:${titleSize(title)}vh">${esc(title)}</h1>
+        ${lines}
+      </div>
+      ${scan}
     </div>
-    <aside class="promo__side">
-      <img class="promo__logo" src="/logo-spin.gif" alt="">
-      <div class="promo__qr">${qrSvg(SITE_QR)}</div>
-      <div class="promo__cta">More shows</div>
-      <div class="promo__site">${SITE_LABEL}</div>
-      <div class="promo__ig">@${SITE_HANDLE}</div>
-    </aside>
   </section>`;
 }
 
@@ -197,25 +229,156 @@ function idleScreen(): string {
   <section class="idle">
     <img class="idle__logo" src="/logo-spin.gif" alt="">
     <div class="idle__site">${SITE_LABEL}</div>
-    <div class="idle__hint">Tap the screen to connect a host phone</div>
+    <div class="idle__hint">Hold the gear for settings and the phone remote</div>
     <div class="idle__version">${esc(versionLine(version, pack))}</div>
   </section>`;
 }
 
-function connectPanel(): string {
-  if (!info) return "";
-  if (!info.ip) return `<div class="connect__card"><h3>No WiFi</h3><p>Join the tablet to a WiFi network or a phone hotspot, then tap again.</p></div>`;
+// ---- local control: buttons on the tablet itself ----------------------------
+
+async function act(action: Action) {
+  const before = await sync.dispatch(action);
+  if (!before) return toast("The tablet refused the change.");
+  if (action.type !== "setLocalControl") undo = { state: before, until: Date.now() + UNDO_MS };
+  stripUntil = Date.now() + STRIP_MS;
+  frame();
+}
+
+function stripHtml(s: State): string {
+  const running = s.screen === "set" && s.timer;
+  const next = s.slots.find((x) => x.id === s.nextId) ?? null;
+  const hasLineup = s.slots.length > 0;
+  const big = running
+    ? `<button class="strip__big strip__big--end" data-do="end"><b>${hasLineup ? "END SET" : "STOP"}</b></button><button class="strip__btn" data-do="restart">Restart 0:00</button>`
+    : `<button class="strip__big" data-do="${next ? "start" : "start-plain"}"><b>START</b><span>${next ? `${esc(next.name)} · ${minutesLabel(next.minutes)} min` : `Timer · ${minutesLabel(s.defaults.basic)} min`}</span></button>`;
+  const scr = (id: Exclude<Screen, "set">, label: string) => `<button class="strip__btn${s.screen === id ? " on" : ""}" data-do="screen" data-v="${id}">${label}</button>`;
+  return `${big}${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", "Host") : scr("idle", "Logo")}${
+    undo && undo.until > Date.now() ? `<button class="strip__btn strip__btn--undo" data-do="undo">Undo</button>` : ""
+  }`;
+}
+
+stripEl.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-do]");
+  if (!el || !sync.state.localControl) return;
+  stripUntil = Date.now() + STRIP_MS;
+  switch (el.dataset.do) {
+    case "start":
+      return void act({ type: "start" });
+    case "start-plain":
+      return void act({ type: "start", id: null });
+    case "end":
+      return void act({ type: "endSet" });
+    case "restart":
+      return void act({ type: "restart" });
+    case "screen":
+      return void act({ type: "screen", screen: el.dataset.v as Exclude<Screen, "set"> });
+    case "undo": {
+      const u = undo;
+      undo = null;
+      if (u) void sync.restore(u.state).then(frame);
+      return;
+    }
+  }
+});
+
+// ---- settings drawer ---------------------------------------------------------
+
+let toastTimer = 0;
+function toast(text: string) {
+  toastEl.textContent = text;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), 2500) as unknown as number;
+}
+
+function remotePanel(): string {
+  if (!info) return `<div class="remote"><h3>Phone remote</h3><p>The tablet did not answer. Close and try again.</p></div>`;
+  if (!info.ip) return `<div class="remote"><h3>No WiFi</h3><p>Join the tablet to a WiFi network or a phone hotspot, then open this again.</p></div>`;
   const base = `http://${info.ip}:${info.port}`;
-  return `<div class="connect__card">
-    <div class="connect__qr">${qrSvg(`${base}/#k=${info.key}`)}</div>
-    <div>
-      <h3>Host remote</h3>
-      <p>Join the same WiFi as the tablet, then scan.</p>
-      <p class="connect__url">${base}</p>
-      <p class="connect__small">Tap to hide</p>
-    </div>
+  return `<div class="remote">
+    <h3>Phone remote</h3>
+    <p>Join the same WiFi as the tablet, then scan. The phone stays paired.</p>
+    <div class="remote__qr">${qrSvg(`${base}/#k=${info.key}`)}</div>
+    <p class="remote__url">${base}</p>
   </div>`;
 }
+
+function drawDrawer() {
+  const s = sync.state;
+  const sig = drawer ? `${drawer.tab}|${s.localControl}|${info?.ip ?? ""}|${info ? 1 : 0}` : "";
+  if (sig === drawerDrawn) return;
+  const wasTab = drawerDrawn.split("|")[0];
+  drawerDrawn = sig;
+  drawerEl.hidden = !drawer;
+  document.body.classList.toggle("drawer-open", !!drawer);
+  if (!drawer) {
+    drawerEl.innerHTML = "";
+    return;
+  }
+  // Keep the embedded host page alive across redraws: only the bar and the remote tab are rebuilt.
+  if (wasTab !== drawer.tab || !drawerEl.querySelector(".drawer__body")) {
+    drawerEl.innerHTML = `<div class="drawer__bar"></div><div class="drawer__local"></div><div class="drawer__body"></div>`;
+    const body = drawerEl.querySelector<HTMLElement>(".drawer__body")!;
+    if (drawer.tab === "control") {
+      const frameEl = document.createElement("iframe");
+      frameEl.src = `/host.html#k=${info?.key ?? ""}`;
+      frameEl.addEventListener("load", () => frameEl.contentDocument?.addEventListener("pointerdown", () => drawer && (drawer.touched = Date.now())));
+      body.append(frameEl);
+    }
+  }
+  drawerEl.querySelector(".drawer__bar")!.innerHTML = `
+    <button class="${drawer.tab === "control" ? "on" : ""}" data-do="tab" data-v="control">Controls</button>
+    <button class="${drawer.tab === "remote" ? "on" : ""}" data-do="tab" data-v="remote">Phone remote</button>
+    <button class="drawer__close" data-do="close">Close ✕</button>`;
+  drawerEl.querySelector(".drawer__local")!.innerHTML = `
+    <span><b>Touch control on this tablet</b><small>${s.localControl ? "On: tap the screen for the buttons." : "Off: taps on the screen change nothing."}</small></span>
+    <button class="switch${s.localControl ? " on" : ""}" data-do="local">${s.localControl ? "ON" : "OFF"}</button>`;
+  if (drawer.tab === "remote") drawerEl.querySelector(".drawer__body")!.innerHTML = remotePanel();
+}
+
+function openDrawer() {
+  drawer = { tab: "control", touched: Date.now() };
+  void loadInfo().then(() => {
+    drawerDrawn = "";
+    frame();
+  });
+  frame();
+}
+
+drawerEl.addEventListener("pointerdown", () => drawer && (drawer.touched = Date.now()));
+drawerEl.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-do]");
+  if (!el || !drawer) return;
+  if (el.dataset.do === "close") drawer = null;
+  else if (el.dataset.do === "tab") drawer.tab = el.dataset.v as "control" | "remote";
+  if (el.dataset.do === "local") void act({ type: "setLocalControl", on: !sync.state.localControl });
+  frame();
+});
+
+// The gear opens on a hold, so a passing hand or a curious guest does not land in the settings.
+let gearTimer = 0;
+gearEl.addEventListener("pointerdown", (ev) => {
+  ev.stopPropagation();
+  gearEl.classList.add("holding");
+  gearTimer = setTimeout(() => {
+    gearTimer = 0;
+    gearEl.classList.remove("holding");
+    openDrawer();
+  }, GEAR_HOLD_MS) as unknown as number;
+});
+for (const type of ["pointerup", "pointerleave", "pointercancel"] as const) {
+  gearEl.addEventListener(type, (ev) => {
+    ev.stopPropagation();
+    gearEl.classList.remove("holding");
+    if (!gearTimer) return;
+    clearTimeout(gearTimer);
+    gearTimer = 0;
+    if (type === "pointerup") toast("Hold the gear for a second to open settings");
+  });
+}
+gearEl.addEventListener("click", (ev) => ev.stopPropagation());
 
 // ---- frame -----------------------------------------------------------------
 
@@ -223,24 +386,30 @@ function frame() {
   const s = sync.state;
   const now = sync.now();
 
-  let slide: "lineup" | "upcoming" | "plain" = "plain";
-  if (s.screen === "start" || s.screen === "break" || s.screen === "end") {
-    const slides: ("lineup" | "upcoming")[] = [];
-    if (s.hosts.length + s.slots.length > 0) slides.push("lineup");
-    if (upcoming(now).length > 0) slides.push("upcoming");
-    if (slides.length) slide = slides[Math.floor(Math.max(0, now - s.screenSince) / SLIDE_MS) % slides.length];
-  }
   const screen = s.screen === "set" && !s.timer ? "idle" : s.screen;
 
+  // The slide show restarts whenever the host puts up a room-facing screen.
+  const slides = slidesFor(s, pack, now);
+  const key = `${s.screen}|${s.screenSince}`;
+  if (key !== deck.key) deck = { key, index: 0, since: Date.now(), holdUntil: 0 };
+  if (slides.length) {
+    deck.index = Math.min(deck.index, slides.length - 1);
+    const due = Math.max(deck.since + SLIDE_MS[slides[deck.index].kind], deck.holdUntil);
+    if (slides.length > 1 && Date.now() >= due) turn(1, slides.length, false);
+  }
+  const slide = slides[deck.index];
+
   // Redraw the static parts only when something they show has changed.
-  const sig = `${sync.v}|${screen}|${slide}|${pack.refreshed ?? pack.built}|${version?.commit ?? ""}`;
+  const sig = `${sync.v}|${screen}|${slide ? `${deck.index}/${slides.length}` : ""}|${pack.refreshed ?? pack.built}|${version?.commit ?? ""}`;
   if (sig !== drawn) {
     drawn = sig;
-    document.body.className = `scr-${screen}`;
+    document.body.className = `scr-${screen}${drawer ? " drawer-open" : ""}`;
     root.innerHTML =
-      screen === "set" ? setScreen(s) : screen === "link" ? linkScreen(s) : screen === "idle" ? idleScreen() : promoScreen(s, slide, now);
+      screen === "set" ? setScreen(s) : screen === "link" ? linkScreen(s) : slide ? slideHtml(s, slide, deck.index, slides.length) : idleScreen();
     lastShape = "";
   }
+  const holdEl = document.getElementById("hold");
+  if (holdEl) holdEl.textContent = deck.holdUntil > Date.now() ? `holding ${Math.ceil((deck.holdUntil - Date.now()) / 1000)} s` : "";
 
   const clockEl = document.getElementById("clock");
   if (screen === "set" && s.timer && clockEl) {
@@ -263,8 +432,24 @@ function frame() {
     }
   }
 
-  const showConnect = Date.now() < connectUntil;
-  connectEl.hidden = !showConnect;
+  // Local control strip: only when switched on, and only for a few seconds after a tap.
+  const stripOn = s.localControl && !drawer && Date.now() < stripUntil;
+  const stripSig = stripOn ? `${sync.v}|${undo && undo.until > Date.now() ? 1 : 0}` : "";
+  if (stripSig !== stripDrawn) {
+    stripDrawn = stripSig;
+    stripEl.hidden = !stripOn;
+    stripEl.innerHTML = stripOn ? stripHtml(s) : "";
+  }
+
+  if (drawer && Date.now() - drawer.touched > DRAWER_IDLE_MS) drawer = null;
+  drawDrawer();
+}
+
+/** Move the slide show. A hand on the screen also holds the new slide so it can be scanned. */
+function turn(dir: 1 | -1, count: number, byHand: boolean) {
+  deck.index = (deck.index + dir + count) % count;
+  deck.since = Date.now();
+  deck.holdUntil = byHand ? Date.now() + HOLD_MS : 0;
 }
 
 let lastText = "";
@@ -289,13 +474,13 @@ async function loadInfo() {
   } catch {
     info = null;
   }
-  connectEl.innerHTML = connectPanel();
+  // The tablet's own screen may change the show (local control, the drawer): it uses the same key as a phone.
+  if (info) sync.setKey(info.key);
 }
 
 async function loadPack() {
   try {
     pack = await (await fetch("/pack/pack.json", { cache: "no-store" })).json();
-    events = pack.events;
   } catch {
     // Keep what is on screen.
   }
@@ -309,12 +494,22 @@ async function refresh() {
   if (result.ok) await loadPack();
 }
 
-document.addEventListener("click", () => {
-  if (Date.now() < connectUntil) {
-    connectUntil = 0;
-  } else {
-    connectUntil = Date.now() + CONNECT_MS;
-    void loadInfo();
+// Tap and swipe on the screen itself (the gear, the strip and the drawer handle their own).
+let down: { x: number; y: number; t: number } | null = null;
+root.addEventListener("pointerdown", (ev) => (down = { x: ev.clientX, y: ev.clientY, t: Date.now() }));
+root.addEventListener("pointerup", (ev) => {
+  const from = down;
+  down = null;
+  if (!from || drawer) return;
+  const dx = ev.clientX - from.x;
+  const dy = ev.clientY - from.y;
+  const count = slidesFor(sync.state, pack, sync.now()).length;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    if (count > 1) turn(dx < 0 ? 1 : -1, count, true);
+  } else if (Math.abs(dx) < 15 && Math.abs(dy) < 15) {
+    // A tap holds the slide for 30 s; a second tap lets it run again.
+    if (count > 1) deck.holdUntil = deck.holdUntil > Date.now() ? 0 : Date.now() + HOLD_MS;
+    if (sync.state.localControl) stripUntil = Date.now() + STRIP_MS;
   }
   frame();
 });
@@ -326,6 +521,7 @@ window.addEventListener("resize", () => {
 
 (async () => {
   await loadPack();
+  void loadInfo();
   try {
     version = await (await fetch("/version.json", { cache: "no-store" })).json();
   } catch {}

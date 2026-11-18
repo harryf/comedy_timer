@@ -49,6 +49,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "photos"), { recursive: true });
+mkdirSync(join(OUT, "flyers"), { recursive: true });
 
 // ---- comedians -------------------------------------------------------------
 const comedians: PackComedian[] = [];
@@ -69,7 +70,7 @@ for (const f of readdirSync(join(SITE, "_comedians")).filter((f) => f.endsWith("
 }
 
 // ---- events ----------------------------------------------------------------
-type SiteEvent = { show: string; name: string; start: string; venue_name: string; status?: string };
+type SiteEvent = { show: string; name: string; start: string; venue_name: string; status?: string; url?: string };
 let siteEvents: SiteEvent[] = [];
 let eventsFrom = "live";
 try {
@@ -94,7 +95,23 @@ for (const f of readdirSync(join(SITE, "_posts")).filter((f) => f.endsWith(".md"
   const slug = str(fm.permalink).replace(/\//g, "");
   if (!slug || shows.some((s) => s.slug === slug)) continue;
   const name = shortName.get(slug) ?? str(fm.title).split(/:| - |, /)[0].trim();
-  shows.push({ slug, name, hosts: Array.isArray(fm.hosts) ? fm.hosts : [] });
+  const show: PackShow = { slug, name, hosts: Array.isArray(fm.hosts) ? fm.hosts : [], url: `https://inyourfacecomedy.ch/${slug}/` };
+  if (str(fm.tagline)) show.tagline = str(fm.tagline);
+  // The flyer is the square or portrait image; the wide one only when there is no other.
+  const art = [str(fm.thumbnail), str(fm.image), str(fm["feature-img"])].map((p) => p.replace(/^\//, "")).find((p) => p && existsSync(join(SITE, p)));
+  if (art) {
+    const dest = join(OUT, "flyers", `${slug}.jpg`);
+    const width = Number(Bun.spawnSync(["sips", "-g", "pixelWidth", join(SITE, art)]).stdout.toString().match(/pixelWidth: (\d+)/)?.[1] ?? 0);
+    const height = Number(Bun.spawnSync(["sips", "-g", "pixelHeight", join(SITE, art)]).stdout.toString().match(/pixelHeight: (\d+)/)?.[1] ?? 0);
+    // Shrink large art to 1200 px; never blow small art up.
+    const size = Math.max(width, height) > 1200 ? ["-Z", "1200"] : [];
+    const r = Bun.spawnSync(["sips", ...size, "-s", "format", "jpeg", "-s", "formatOptions", "85", join(SITE, art), "--out", dest]);
+    if (r.exitCode === 0 && existsSync(dest)) {
+      show.flyer = `pack/flyers/${slug}.jpg`;
+      show.flyerSrc = `https://inyourfacecomedy.ch/${art}`;
+    } else console.warn(`flyer failed: ${slug}`);
+  }
+  shows.push(show);
 }
 shows.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -102,5 +119,5 @@ const pack: Pack = { built: new Date().toISOString(), comedians, shows, events }
 writeFileSync(join(OUT, "pack.json"), JSON.stringify(pack));
 console.log(
   `pack: ${comedians.length} comedians (${comedians.filter((c) => c.photo).length} photos, ${comedians.filter((c) => c.handle).length} handles), ` +
-    `${shows.length} shows, ${events.length} events (${eventsFrom})`,
+    `${shows.length} shows (${shows.filter((s) => s.flyer).length} flyers, ${shows.filter((s) => s.tagline).length} taglines), ${events.length} events (${eventsFrom})`,
 );

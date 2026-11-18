@@ -21,6 +21,7 @@ import java.security.SecureRandom
  *   GET  /api/state[?wait=<v>]   {"v":..,"now":..,"state":..}; with wait, holds until v changes
  *   POST /api/state?v=<v>        header X-Timer-Key; 409 when v is stale, 403 without the key
  *   GET  /api/info               address and pairing key, for the tablet's own screen only
+ *   GET  /api/net                network log (key, or the tablet itself)
  */
 class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(port) {
 
@@ -65,10 +66,12 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
 
     override fun serve(session: IHTTPSession): Response = try {
         val uri = session.uri
+        NetLog.seen(session.remoteIpAddress)
         when {
             uri == "/api/state" && session.method == Method.GET -> getState(session)
             uri == "/api/state" && session.method == Method.POST -> postState(session)
             uri == "/api/info" -> info(session)
+            uri == "/api/net" -> net(session)
             uri == "/api/mirror" && session.method == Method.POST -> mirror(session)
             uri == "/api/pack" && session.method == Method.POST -> savePack(session)
             session.method == Method.GET -> asset(uri)
@@ -221,6 +224,13 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         return json(Response.Status.OK, body.toString())
     }
 
+    private fun local(session: IHTTPSession) = session.remoteIpAddress.let { it == "127.0.0.1" || it == "::1" }
+
+    private fun net(session: IHTTPSession): Response {
+        if (!local(session) && !paired(session)) return json(Response.Status.FORBIDDEN, """{"error":"key"}""")
+        return json(Response.Status.OK, NetLog.json(localIp()))
+    }
+
     private fun asset(uri: String): Response {
         val path = if (uri == "/") "host.html" else uri.trimStart('/')
         if (path.contains("..")) return json(Response.Status.FORBIDDEN, """{"error":"path"}""")
@@ -244,12 +254,13 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
 
     companion object {
         private const val TAG = "TimerServer"
-        private const val LONG_POLL_MS = 25_000L
+        // Short on purpose: every open host page and the tablet exchange packets at least this often.
+        private const val LONG_POLL_MS = 8_000L
         private const val MAX_BODY = 1_000_000
         private const val SITE_HOST = "inyourfacecomedy.ch"
         private const val MAX_MIRROR_ITEMS = 20
         private const val MAX_MIRROR_BYTES = 3_000_000L
-        private val SAFE_PATH = Regex("""^(photos/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|json)$""")
+        private val SAFE_PATH = Regex("""^((photos|flyers)/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp|json)$""")
         private val FRESH = setOf("html", "js", "css", "json")
         private val MIME = mapOf(
             "html" to "text/html; charset=utf-8",
@@ -258,6 +269,8 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             "json" to "application/json; charset=utf-8",
             "png" to "image/png",
             "jpg" to "image/jpeg",
+            "jpeg" to "image/jpeg",
+            "webp" to "image/webp",
             "gif" to "image/gif",
             "svg" to "image/svg+xml",
             "woff2" to "font/woff2",

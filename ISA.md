@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 32/34
-iteration: 2
+progress: 32/52
+iteration: 3
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-17T19:55:00+01:00
+updated: 2026-11-18T15:45:00+01:00
 ---
 
 ## Problem
@@ -40,6 +40,8 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 
 "this tablet would be mounted opposite the comedian across the room (e.g. ~ 6 meters away) and show them how much time they have used (so it counts up from zero)", driven by "a web app served over HTTP to allow the host of the show to do things like load the lineup, configure the default time of a comedians set, overide time values in the lineup, reset the clock for the next comedian, set the screen for the beginning, middle (break) or end of the show". Done means: an Android app on the Tab A11+ shows the display, serves the host page over WiFi, and a full show (lineup load, start, one minute flash, red overtime, host link, break, end, basic timer) runs from a phone with no internet.
 
+Second goal, 2026-11-18, Harry after the first show: "it was still loosing connectivity - the wifi connection got put on standby I think - what if we have some kind of websocket or similar between the app on the tablet and the web app on the phone to keep the wifi connection alive? Then another thing would be making it possible to use the app _without_ the phone e.g. the gear icon for settings (the "Host Remote" can be accessed from here as well as loading the lineup and configuring it) and perhaps some kind of "local control" mode which, which enabled, allows the timer etc to be started from the tablet (this is on by default - we don't want the audience messing with it). Then for the "Pre-show" it could be great to show the flyer for the show, basic info like when it starts, the title (And perhaps tagline) for the show plus the inyourface logo and a QR code that takes people to https://inyourfacecomedy.ch/follow/ - in general we shouldn't reveal the names of the comedians _before_ the show begins - only right before the they go on stage (in case the host forgets the name). During a break (if there is one) we can alternate between the flyer (with text showing "break" on top of something) plus comedians seen in the first half - don't fade them out though ... something like "Who you saw" and show one comedian at a time with their face, name, instagram handle and a QR code to follow them on Instagram (takes people to their profile) - it should be possible to swipe between these screens and allow enough time for people to scan them. Same at the end of the show but here in addition to the calendar list of upcoming shows we show the next 3 shows as individual screens with the flyer and a QR code to to visit that page on https://inyourfacecomedy.ch (Find out more) and the comedians that appeared in the second half, one comedian per screen. There should be a Thank You. Also we should put the host with face, name, instagram (+ QR) in various places in the pre-show, break and after the show. Perhaps also if someone just taps the screen, it pauses for 30 seconds between rotation between screens."
+
 ## Claims
 
 - [x] C1: `start` on a lineup slot puts the display on the set screen with a clock starting at the given time and a limit equal to the slot's minutes.
@@ -72,10 +74,27 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - [x] C29: The tablet sends a keep-alive broadcast every few seconds while the app runs.
 - [ ] C26: The refreshed app (v1.1.0) is installed on the tablet and its logo screen shows the version line (after: C25).
 - [x] C27: A refresh run on the tablet itself reports the comedian count from the live site (after: C26).
+- [ ] C30: The tablet holds its WiFi multicast lock for as long as the app runs (`dumpsys wifi` lists it under "Multicast Locks held").
+- [ ] C31: The keep-alive makes the tablet send address lookups (ARP) every few seconds and a packet to every phone that has talked to it, so the network and the phones keep learning where the tablet is (`ip neigh` on the tablet shows the probe targets).
+- [ ] C32: An open host page exchanges traffic with the tablet at least every 8 s, gives up on a silent request after 12 s, and reconnects at once when the phone wakes or regains the network.
+- [ ] C33: The tablet keeps a network log (address, phones seen, keep-alive counts, network changes) that the host Setup tab shows.
+- [ ] C34: A gear on the tablet, held for about a second, opens a settings drawer with the host controls (lineup, times, live buttons) and the phone remote QR code; nothing in it needs a phone.
+- [ ] C35: Local control is off until switched on; when on, a tap on the tablet shows start, end set and screen buttons, and they change the state. When off, a tap never changes the show.
+- [ ] C36: A lineup can be built without a link: show and host picked from the roster get their slug, photo and handle.
+- [ ] C37: The pre-show slides never contain an act's name; they show the flyer, show title, tagline, start time, logo and a QR code to /follow/, and a host slide with face, name, handle and Instagram QR.
+- [ ] C38: Break slides: the flyer with BREAK on it, then one slide per act already seen ("Who you saw": face, name, handle, Instagram QR, full brightness), then the host.
+- [ ] C39: End slides: a thank you, one slide per act seen since the break (all acts when there was no break), the host, the calendar list, and the next three shows one per slide with flyer and a "Find out more" QR code to the show page.
+- [ ] C40: Slides rotate by themselves, a swipe moves to the next or previous one, and a tap holds the current slide for 30 s.
+- [ ] C41: The content pack and the website refresh carry a flyer per show; the tagline comes from the site repo at build time.
+- [ ] C42: A state document saved by v1.1.1 still loads (missing fields get defaults).
+- [ ] C43: v1.2.0 is installed on the tablet, its saved state survives, and the new slides and the drawer render there (after: C34, C37).
+- [ ] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
+- [ ] A6: Anti: nothing new makes the set clock smaller or adds a moving element to the set screen.
+- [ ] Antecedent: every QR slide stays at least 12 s and the code is at least a quarter of the screen height, so a phone at the bar can scan it.
 - [x] Antecedent: on the set screen the clock digits are at least half the screen height, so they read from 6 m on an 11 inch panel.
-- [x] A1: Anti: the built `www` folder references no external URL for anything it needs to render (the optional events refresh and the QR target are the only outside addresses).
+- [x] A1: Anti: the built `www` folder references no external URL for anything it needs to render (QR targets and the site base for the refresh are the only outside addresses).
 - [x] A2: Anti: the site repo has no change from this work.
-- [x] A3: Anti: no screen shown to the room exposes the host pairing key unless someone taps the tablet.
+- [x] A3: Anti: no screen shown to the room exposes the host pairing key unless someone opens the tablet's settings (was: taps the tablet; see A5).
 
 ## Not yet specified
 
@@ -117,6 +136,10 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 - 2026-11-17 20:15 Deployed v1.1.0 once the tablet was back on USB with debugging on (it had come up as file transfer only). C26 stays open on one point: the tablet was on the pre-show screen for the running show, so the version line on the logo screen was not looked at there; I did not switch the screen.
 - 2026-11-17 20:17 Harry could not reach the tablet over WiFi. Reproduced from the Mac (ARP incomplete) while USB answered 200; it recovered when the tablet sent traffic. Cause is a guess: the network forgets an idle tablet. 20:20 Harry: "add the keep-alive fix and deploy - right now it's unusable". Shipped v1.1.1 mid-show on that word.
 - 2026-11-17 Not built: start on boot and kiosk launcher (Android blocks background activity starts; making the app a Home launcher is a choice for Harry).
+- 2026-11-18 Evidence from the tablet (`dumpsys wifi`, read only) on the 17 Nov dropouts: the tablet stayed associated with "Intern Smalls" the whole show; the only disconnect (21:02:03, reason 3, locally generated) was someone switching WiFi off and on from the quick settings. So the tablet was unreachable while connected, as measured at 20:17. Found: the v1.1.1 multicast lock was never held (the lock object was not kept, so it was released when collected). Still a guess: the access point answers address lookups from a table it learns from ARP, and UDP keep-alives do not feed it. v1.2.0 makes the tablet send ARP itself and talk to each phone. A websocket would add nothing the long poll does not already do; the poll gets shorter and gains timeouts instead.
+- 2026-11-18 Read "this is on by default" as: local control is OFF by default (the reason given is the audience). The gear needs a one second hold. No PIN.
+- 2026-11-18 "Flyer" is the show's square or portrait image (`thumbnail` in the post), else its wide image. Acts "seen since the break" are tracked by remembering who was done when the break screen came up, not by the lineup's halves, so a show without an interval in its link still works.
+- 2026-11-18 The tablet's settings drawer embeds the host page instead of a second setup UI: one set of controls to keep right.
 
 ## Verification
 

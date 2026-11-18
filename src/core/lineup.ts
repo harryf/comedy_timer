@@ -5,7 +5,8 @@ import type { Action, Person, Role } from "./state";
 
 /** `v` is the site's last_modified_at for this comedian: a photo is fetched again only when it changes. */
 export type PackComedian = { slug: string; name: string; handle: string; photo: string; v?: string };
-export type PackShow = { slug: string; name: string; hosts: string[] };
+/** `flyer` is a file in the pack; `flyerSrc` is the site address it came from, so a new flyer is fetched when that changes. */
+export type PackShow = { slug: string; name: string; hosts: string[]; tagline?: string; flyer?: string; flyerSrc?: string; url?: string };
 export type PackEvent = { show: string; name: string; start: string; venue: string };
 export type Pack = { built: string; refreshed?: string; comedians: PackComedian[]; shows: PackShow[]; events: PackEvent[] };
 

@@ -5,6 +5,12 @@ export const SITE_LABEL = "inyourfacecomedy.ch";
 export const SITE_HANDLE = "inyourfacecomedy";
 export const SITE_QR = "https://inyourfacecomedy.ch/calendar/?utm_source=qr&utm_medium=referral&utm_campaign=stage-timer";
 
+const UTM = "utm_source=qr&utm_medium=referral&utm_campaign=stage-timer";
+export const FOLLOW_QR = `https://inyourfacecomedy.ch/follow/?${UTM}`;
+/** A page on the site, tagged so the visit shows up as coming from the tablet's QR codes. */
+export const tracked = (url: string) => `${url}${url.includes("?") ? "&" : "?"}${UTM}`;
+export const igUrl = (handle: string) => `https://www.instagram.com/${encodeURIComponent(handle)}/`;
+
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

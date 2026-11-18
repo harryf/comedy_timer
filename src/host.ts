@@ -3,7 +3,7 @@
 
 import { clock, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
-import { Sync } from "./sync";
+import { Sync, wakeWith } from "./sync";
 import { at, esc, versionLine, type Version } from "./ui";
 import { refreshContent } from "./refresh";
 
@@ -23,6 +23,18 @@ let confirmClear = 0;
 let version: Version | null = null;
 let refreshing = false;
 let refreshNote = "";
+
+type Net = {
+  ip: string;
+  gateway: string;
+  upSec: number;
+  multicastLock: boolean;
+  keepAlive: { sent: number; failed: number; lastError: string };
+  clients: { ip: string; agoSec: number }[];
+  events: { at: number; text: string }[];
+};
+let net: Net | null = null;
+let netNote = "";
 
 // ---- pairing key: arrives once in the QR link, then lives on this phone ------
 const KEY_STORE = "timer-key";
@@ -47,6 +59,7 @@ sync.setKey(key);
 // ---- actions ---------------------------------------------------------------
 
 const UNDOABLE: Partial<Record<Action["type"], string>> = {
+  setLocalControl: "Touch control",
   start: "Start",
   endSet: "End set",
   restart: "Restart clock",
@@ -144,7 +157,8 @@ function liveView(s: State): string {
       <ul class="slots">${rows}</ul>
       <button class="btn btn--ghost" data-do="add">+ Add an act</button>`;
   } else {
-    list = `<p class="hint">No lineup loaded: this is the plain timer. Load a lineup under Setup.</p>`;
+    list = `<p class="hint">No lineup loaded: this is the plain timer. Paste a Lineup Maker link under Setup, or build one here.</p>
+      <button class="btn btn--ghost" data-do="add">+ Add an act</button>`;
   }
 
   return `
@@ -174,7 +188,8 @@ function setupView(s: State): string {
     <h2>Show</h2>
     <label class="field"><span>Show name</span><input id="showname" value="${esc(s.show.name)}" placeholder="Comedy Brew" list="shows"></label>
     <datalist id="shows">${pack.shows.map((x) => `<option value="${esc(x.name)}">`).join("")}</datalist>
-    <label class="field"><span>Host</span><input id="hostname" value="${esc(s.hosts.map((h) => h.name).join(" & "))}" placeholder="Name" ${s.hosts.length > 1 ? "disabled" : ""}></label>
+    <label class="field"><span>Host</span><input id="hostname" value="${esc(s.hosts.map((h) => h.name).join(" & "))}" placeholder="Name" list="hostpeople" autocomplete="off" ${s.hosts.length > 1 ? "disabled" : ""}></label>
+    <datalist id="hostpeople">${pack.comedians.map((c) => `<option value="${esc(c.name)}">`).join("")}</datalist>
     <label class="field"><span>Host Instagram</span><input id="hosthandle" value="${esc(host?.handle ?? "")}" placeholder="handle" autocapitalize="off" ${s.hosts.length > 1 ? "disabled" : ""}></label>
     <button class="btn" data-do="saveshow">Save show details</button>
 
@@ -184,6 +199,10 @@ function setupView(s: State): string {
     ${stepper("basic", s.defaults.basic, "Plain timer")}
     <button class="btn" data-do="applydefaults">Apply to acts still to come</button>
 
+    <h2>Tablet touch control</h2>
+    <button class="btn${s.localControl ? " btn--on" : ""}" data-do="local">${s.localControl ? "On: tap to switch off" : "Off: tap to switch on"}</button>
+    <p class="hint">When on, a tap on the tablet shows START, END SET and the screen buttons, so a show can run with no phone. Leave it off when the audience can reach the tablet.</p>
+
     <h2>Reset</h2>
     <button class="btn btn--danger" data-do="clear">${confirmClear > Date.now() ? "Tap again to clear everything" : "Clear lineup"}</button>
 
@@ -192,7 +211,29 @@ function setupView(s: State): string {
     ${refreshNote ? `<p class="notice">${esc(refreshNote)}</p>` : ""}
     <p class="hint">The tablet fetches names, handles, photos and dates from inyourfacecomedy.ch. It needs internet for this, never during a set.</p>
 
+    <h2>Connection</h2>
+    <button class="btn" data-do="net">Check the tablet's network</button>
+    ${netView()}
+
     <p class="hint">${key ? "This phone is paired with the tablet." : "Not paired."}<br>${esc(versionLine(version, pack))}</p>`;
+}
+
+const clockTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(ms));
+
+function netView(): string {
+  const drops = sync.drops.length
+    ? `<p class="hint">This phone lost the tablet ${sync.drops.length} time${sync.drops.length > 1 ? "s" : ""} since the page opened:<br>${sync.drops
+        .slice(-6)
+        .map((d) => `${clockTime(d.at)} for ${Math.round(d.ms / 1000)} s`)
+        .join("<br>")}</p>`
+    : `<p class="hint">This phone has not lost the tablet since the page opened.</p>`;
+  if (!net) return (netNote ? `<p class="notice">${esc(netNote)}</p>` : "") + drops;
+  const k = net.keepAlive;
+  return `<p class="notice">Tablet ${esc(net.ip || "has no WiFi address")}, router ${esc(net.gateway || "unknown")}, app up ${Math.round(net.upSec / 60)} min.<br>
+    Keep-alive: ${k.sent} sent, ${k.failed} failed${k.lastError ? ` (${esc(k.lastError)})` : ""}. Multicast lock ${net.multicastLock ? "held" : "NOT held"}.<br>
+    Devices seen: ${net.clients.map((c) => `${esc(c.ip)} (${c.agoSec} s ago)`).join(", ") || "none"}.</p>
+    ${net.events.length ? `<p class="hint">${net.events.slice(-8).map((e) => `${clockTime(e.at)} ${esc(e.text)}`).join("<br>")}</p>` : ""}
+    ${drops}`;
 }
 
 function sheetView(s: State): string {
@@ -348,13 +389,43 @@ root.addEventListener("click", (ev) => {
       return void act(parsed.action);
     }
     case "saveshow": {
+      // A show or host picked from the roster brings its flyer, photo and handle with it.
+      const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+      const show = pack.shows.find((x) => same(x.name, val("showname")));
+      const person = pack.comedians.find((c) => same(c.name, val("hostname")));
+      // Read the form before the first write: the page redraws from the state in between.
+      const showName = show?.name ?? val("showname");
+      const hostName = person?.name ?? val("hostname");
+      const typed = val("hosthandle");
+      const current = s.hosts[0];
+      // A newly picked comedian brings their own handle, unless the handle field was edited too.
+      const picked = person && !same(person.name, current?.name ?? "") && typed === (current?.handle ?? "");
+      const handle = picked ? person.handle : typed || person?.handle || "";
       forceRender = true;
-      void act({ type: "setShowName", name: val("showname") }).then(() => {
+      void act({ type: "setShowName", name: showName, slug: show?.slug ?? "" }).then(() => {
         if (sync.state.hosts.length <= 1) {
           forceRender = true;
-          void act({ type: "setHost", name: val("hostname"), handle: val("hosthandle") });
+          void act({ type: "setHost", name: hostName, handle, slug: person?.slug, photo: person?.photo || undefined });
         }
       });
+      return;
+    }
+    case "local":
+      return void act({ type: "setLocalControl", on: !s.localControl });
+    case "net": {
+      netNote = "Asking the tablet…";
+      rerender();
+      void fetch("/api/net", { cache: "no-store", headers: { "x-timer-key": key } })
+        .then(async (r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          net = (await r.json()) as Net;
+          netNote = "";
+        })
+        .catch(() => {
+          net = null;
+          netNote = "The tablet did not answer.";
+        })
+        .then(rerender);
       return;
     }
     case "step": {
@@ -446,5 +517,6 @@ async function loadPack() {
   } catch {}
   render();
   setInterval(tick, 250);
+  wakeWith(sync);
   void sync.run();
 })();

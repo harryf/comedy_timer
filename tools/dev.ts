@@ -10,7 +10,8 @@ const port = Number(process.argv[2] ?? 8080);
 const KEY = "dev";
 // Refreshed content lands here and wins over the built pack, as filesDir/pack does on the tablet.
 const OVERLAY = join(import.meta.dir, "../.dev-pack");
-const SAFE_PATH = /^(photos\/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|json)$/;
+const SAFE_PATH = /^((photos|flyers)\/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp|json)$/;
+const started = Date.now();
 
 let v = 0;
 let state = "null";
@@ -30,7 +31,7 @@ Bun.serve({
       const wait = url.searchParams.get("wait");
       if (wait !== null && Number(wait) === v) {
         await new Promise<void>((resolve) => {
-          const t = setTimeout(resolve, 25_000);
+          const t = setTimeout(resolve, 8_000);
           waiters.push(() => (clearTimeout(t), resolve()));
         });
       }
@@ -73,6 +74,20 @@ Bun.serve({
       mkdirSync(OVERLAY, { recursive: true });
       writeFileSync(join(OVERLAY, "pack.json"), JSON.stringify(JSON.parse(await req.text())));
       return json(`{"ok":true}`);
+    }
+    if (url.pathname === "/api/net") {
+      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      return json(
+        JSON.stringify({
+          ip: "127.0.0.1",
+          gateway: "",
+          upSec: Math.round((Date.now() - started) / 1000),
+          multicastLock: false,
+          keepAlive: { sent: 0, failed: 0, lastError: "dev shell: no keep-alive" },
+          clients: [],
+          events: [{ at: started, text: "dev shell started" }],
+        }),
+      );
     }
     if (url.pathname === "/api/info") return json(JSON.stringify({ ip: "127.0.0.1", port, key: KEY }));
 

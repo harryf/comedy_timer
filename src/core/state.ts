@@ -23,6 +23,10 @@ export type State = {
   timer: { startedAt: number; limitSec: number } | null;
   /** Counter for slot ids. */
   seq: number;
+  /** Slot ids that were done when the break screen last came up: the end screen shows the acts after them. */
+  seenAtBreak: string[];
+  /** When true, a tap on the tablet shows start, end set and screen buttons. Off by default: the audience can reach the tablet. */
+  localControl: boolean;
 };
 
 export type Action =
@@ -39,8 +43,9 @@ export type Action =
   | { type: "addSlot"; name: string; handle: string; minutes?: number; slug?: string; photo?: string }
   | { type: "removeSlot"; id: string }
   | { type: "moveSlot"; id: string; dir: -1 | 1 }
-  | { type: "setShowName"; name: string }
-  | { type: "setHost"; name: string; handle: string }
+  | { type: "setShowName"; name: string; slug?: string }
+  | { type: "setHost"; name: string; handle: string; slug?: string; photo?: string }
+  | { type: "setLocalControl"; on: boolean }
   | { type: "setDefaults"; defaults: Partial<Defaults>; apply?: boolean };
 
 export const DEFAULTS: Defaults = { spot: 5, headliner: 15, basic: 5, warnSec: 60 };
@@ -57,7 +62,23 @@ export function initialState(): State {
     nextId: null,
     timer: null,
     seq: 0,
+    seenAtBreak: [],
+    localControl: false,
   };
+}
+
+/** A saved document from an older version, or nothing at all, as a full State. */
+export function normalize(raw: unknown): State {
+  const base = initialState();
+  if (!raw || typeof raw !== "object") return base;
+  const s = { ...base, ...(raw as Partial<State>) };
+  s.defaults = { ...base.defaults, ...(s.defaults ?? {}) };
+  s.show = { ...base.show, ...(s.show ?? {}) };
+  if (!Array.isArray(s.hosts)) s.hosts = [];
+  if (!Array.isArray(s.slots)) s.slots = [];
+  if (!Array.isArray(s.seenAtBreak)) s.seenAtBreak = [];
+  s.localControl = s.localControl === true;
+  return s;
 }
 
 const clampMin = (m: number) => Math.min(180, Math.max(0.5, Math.round(m * 2) / 2));
@@ -95,6 +116,7 @@ export function reduce(prev: State, a: Action, now: number): State {
       }));
       s.onStage = null;
       s.timer = null;
+      s.seenAtBreak = [];
       s.nextId = firstOpen(s.slots);
       go("start");
       return s;
@@ -102,7 +124,7 @@ export function reduce(prev: State, a: Action, now: number): State {
     case "clearLineup": {
       const keep = s.defaults;
       const seq = s.seq;
-      return { ...initialState(), defaults: keep, seq, screenSince: now };
+      return { ...initialState(), defaults: keep, seq, screenSince: now, localControl: s.localControl };
     }
     case "start": {
       const target = a.id === undefined ? slot(s.nextId) : slot(a.id);
@@ -134,6 +156,7 @@ export function reduce(prev: State, a: Action, now: number): State {
     case "screen": {
       if (s.screen === "set") finishCurrent();
       if (!slot(s.nextId) || slot(s.nextId)!.done) s.nextId = firstOpen(s.slots);
+      if (a.screen === "break") s.seenAtBreak = s.slots.filter((x) => x.done).map((x) => x.id);
       go(a.screen);
       return s;
     }
@@ -207,11 +230,16 @@ export function reduce(prev: State, a: Action, now: number): State {
     }
     case "setShowName": {
       s.show.name = a.name.trim();
+      if (a.slug !== undefined) s.show.slug = a.slug;
       return s;
     }
     case "setHost": {
       const name = a.name.trim();
-      s.hosts = name ? [{ name, handle: cleanHandle(a.handle) }] : [];
+      s.hosts = name ? [{ name, handle: cleanHandle(a.handle), ...(a.slug ? { slug: a.slug } : {}), ...(a.photo ? { photo: a.photo } : {}) }] : [];
+      return s;
+    }
+    case "setLocalControl": {
+      s.localControl = a.on;
       return s;
     }
     case "setDefaults": {

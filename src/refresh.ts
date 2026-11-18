@@ -10,12 +10,21 @@ const SITE = "https://inyourfacecomedy.ch";
 
 export type SiteComedians = {
   comedians: { slug: string; name: string; instagram: string; photo: string | null; updated: string }[];
-  shows: { slug: string; name: string; hosts: string[] }[];
+  shows: { slug: string; name: string; hosts: string[]; tagline?: string }[];
 };
-export type SiteEvents = { events: { show: string; name: string; start: string; venue_name: string; status?: string }[] };
+export type SiteEvents = {
+  events: { show: string; name: string; start: string; venue_name: string; status?: string; url?: string; image?: string | null; thumbnail?: string | null }[];
+};
+export type FlyerWant = { slug: string; url: string; path: string };
 type MirrorResult = { path: string; ok: boolean };
 
 export type RefreshResult = { ok: boolean; message: string; comedians: number; photos: number };
+
+/** Where a flyer from the site is kept in the pack, or "" when it is not an image type the tablet stores. */
+export function flyerPath(slug: string, url: string): string {
+  const ext = url.split(/[?#]/)[0].match(/\.(jpg|jpeg|png|webp)$/i)?.[1].toLowerCase();
+  return ext && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug) ? `flyers/${slug}.${ext}` : "";
+}
 
 async function mirror(key: string, items: { url: string; path: string }[]): Promise<MirrorResult[]> {
   const res = await fetch("/api/mirror", {
@@ -49,7 +58,11 @@ export function planPack(old: Pack, site: SiteComedians | null, siteEvents: Site
       if (!fresh && c.photo) wanted.push({ slug: c.slug, url: c.photo });
       return { slug: c.slug, name: c.name, handle: cleanHandle(c.instagram), photo: had?.photo ?? "", v: had?.v ?? "" };
     });
-    if (site.shows.length) shows = site.shows.map((s) => ({ slug: s.slug, name: s.name, hosts: s.hosts ?? [] }));
+    // The site lists names and hosts; tagline, flyer and page address already in the pack stay.
+    const had = new Map(old.shows.map((s) => [s.slug, s]));
+    if (site.shows.length) {
+      shows = site.shows.map((s) => ({ ...had.get(s.slug), slug: s.slug, name: s.name, hosts: s.hosts ?? [], ...(s.tagline ? { tagline: s.tagline } : {}) }));
+    }
   }
   let events: PackEvent[] = old.events;
   if (siteEvents && siteEvents.events.length) {
@@ -57,8 +70,27 @@ export function planPack(old: Pack, site: SiteComedians | null, siteEvents: Site
       .filter((e) => e.status !== "EventCancelled")
       .map((e) => ({ show: e.show, name: e.name, start: e.start, venue: e.venue_name }));
   }
+  // Flyer and page address per show come with the events. A flyer is fetched when its address changed or it was never stored.
+  const flyers: FlyerWant[] = [];
+  if (siteEvents && siteEvents.events.length) {
+    const art = new Map<string, { src: string; url: string }>();
+    for (const e of siteEvents.events) if (!art.has(e.show)) art.set(e.show, { src: e.thumbnail || e.image || "", url: e.url ?? "" });
+    shows = shows.map((s) => {
+      const a = art.get(s.slug);
+      if (!a) return s;
+      const path = a.src ? flyerPath(s.slug, a.src) : "";
+      if (path && (s.flyerSrc !== a.src || !s.flyer)) flyers.push({ slug: s.slug, url: a.src, path });
+      return a.url ? { ...s, url: a.url } : s;
+    });
+  }
   const pack: Pack = { built: old.built, refreshed: now, comedians, shows, events };
-  return { pack, wanted };
+  return { pack, wanted, flyers };
+}
+
+/** Point each show at the flyer that arrived; a failed one keeps the old file and is retried next time. */
+export function applyFlyers(pack: Pack, flyers: FlyerWant[], arrived: Set<string>): Pack {
+  const got = new Map(flyers.filter((f) => arrived.has(f.slug)).map((f) => [f.slug, f]));
+  return { ...pack, shows: pack.shows.map((s) => (got.has(s.slug) ? { ...s, flyer: `pack/${got.get(s.slug)!.path}`, flyerSrc: got.get(s.slug)!.url } : s)) };
 }
 
 /** Mark the photos that arrived; the ones that did not keep their old file and are retried next time. */
@@ -85,14 +117,20 @@ export async function refreshContent(key: string): Promise<RefreshResult> {
     const old = await readJson<Pack>("/pack/pack.json");
     if (!old) return fail("The tablet's content pack is unreadable.");
 
-    const { pack, wanted } = planPack(old, site, siteEvents, new Date().toISOString());
+    const { pack, wanted, flyers } = planPack(old, site, siteEvents, new Date().toISOString());
     const arrived = new Set<string>();
     for (let i = 0; i < wanted.length; i += 12) {
       const batch = wanted.slice(i, i + 12);
       const res = await mirror(key, batch.map((w) => ({ url: w.url, path: `photos/${w.slug}.jpg` })));
       for (const w of batch) if (res.find((r) => r.path === `photos/${w.slug}.jpg`)?.ok) arrived.add(w.slug);
     }
-    const next = site ? applyPhotos(pack, site, arrived) : pack;
+    const flyersIn = new Set<string>();
+    for (let i = 0; i < flyers.length; i += 12) {
+      const batch = flyers.slice(i, i + 12);
+      const res = await mirror(key, batch.map((f) => ({ url: f.url, path: f.path })));
+      for (const f of batch) if (res.find((r) => r.path === f.path)?.ok) flyersIn.add(f.slug);
+    }
+    const next = applyFlyers(site ? applyPhotos(pack, site, arrived) : pack, flyers, flyersIn);
 
     const saved = await fetch("/api/pack", {
       method: "POST",
@@ -107,7 +145,8 @@ export async function refreshContent(key: string): Promise<RefreshResult> {
       photos: arrived.size,
       message:
         `${next.comedians.length} comedians, ${next.shows.length} shows, ${next.events.length} dates. ` +
-        (wanted.length ? `${arrived.size} new photos` + (missed ? `, ${missed} failed and will be retried.` : ".") : "No photo changes."),
+        (wanted.length ? `${arrived.size} new photos` + (missed ? `, ${missed} failed and will be retried.` : ".") : "No photo changes.") +
+        (flyers.length ? ` ${flyersIn.size} of ${flyers.length} new flyers.` : ""),
     };
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Refresh failed.");

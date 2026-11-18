@@ -31,11 +31,25 @@ Tablet: Settings, About tablet, Software information, tap Build number seven tim
 ## On the night
 
 1. Join the tablet to the venue WiFi (or the host's phone hotspot) and open Stage Timer.
-2. Tap the tablet screen: it shows its address and a QR code. Scan it with the host phone on the same network. The phone stays paired.
+2. Hold the gear in the bottom left corner of the tablet for a second. The drawer that opens has the same controls as the phone, and under "Phone remote" the tablet's address and a QR code. Scan it with the host phone on the same network. The phone stays paired.
 3. Setup tab: paste the Lineup Maker link, check the times.
 4. Live tab: the big button is START, then END SET, then START. Screen buttons switch to pre-show, break and end. Every big action has a ten second Undo.
 
 With no lineup loaded the Live tab is a plain timer: pick the minutes, START, STOP.
+
+## Without a phone
+
+Everything the phone does is in the tablet's drawer (hold the gear): paste a Lineup Maker link, or pick the show and host under Setup and add acts one by one. Switch on "Touch control on this tablet" and a tap on the screen brings up START, END SET and the screen buttons for a few seconds. It is off by default so that a guest's tap changes nothing.
+
+## What the room sees
+
+| Screen | Slides |
+|---|---|
+| Pre-show | The show's flyer with title, tagline, start time and a QR code to /follow/; then the host. No act is named before they have been on. |
+| Break | The flyer with BREAK across it; then one slide per act already seen (photo, name, Instagram handle, QR code to their profile); then the host. |
+| End | Thank you; one slide per act since the break; the host; the calendar; the next three shows, each with flyer and a "Find out more" QR code. |
+
+Slides change by themselves every 12 to 15 seconds. Swipe to move, tap to hold a slide for 30 seconds (tap again to let go).
 
 ## The clock
 
