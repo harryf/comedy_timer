@@ -495,24 +495,39 @@ async function refresh() {
 }
 
 // Tap and swipe on the screen itself (the gear, the strip and the drawer handle their own).
-let down: { x: number; y: number; t: number } | null = null;
-root.addEventListener("pointerdown", (ev) => (down = { x: ev.clientX, y: ev.clientY, t: Date.now() }));
-root.addEventListener("pointerup", (ev) => {
+// The page sets touch-action: none on #root: without it Android treats a finger drag as a
+// page pan and cancels the gesture, so only very fast flicks got through (seen 2026-11-18).
+// The last known position is kept so that even a cancelled gesture still counts.
+let down: { x: number; y: number; lastX: number; lastY: number } | null = null;
+root.addEventListener("pointerdown", (ev) => {
+  down = { x: ev.clientX, y: ev.clientY, lastX: ev.clientX, lastY: ev.clientY };
+  try {
+    root.setPointerCapture(ev.pointerId);
+  } catch {}
+});
+root.addEventListener("pointermove", (ev) => {
+  if (!down) return;
+  down.lastX = ev.clientX;
+  down.lastY = ev.clientY;
+});
+function endGesture(ev: PointerEvent, cancelled: boolean) {
   const from = down;
   down = null;
   if (!from || drawer) return;
-  const dx = ev.clientX - from.x;
-  const dy = ev.clientY - from.y;
+  const dx = (cancelled ? from.lastX : ev.clientX) - from.x;
+  const dy = (cancelled ? from.lastY : ev.clientY) - from.y;
   const count = slidesFor(sync.state, pack, sync.now()).length;
-  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
     if (count > 1) turn(dx < 0 ? 1 : -1, count, true);
-  } else if (Math.abs(dx) < 15 && Math.abs(dy) < 15) {
+  } else if (!cancelled && Math.abs(dx) < 15 && Math.abs(dy) < 15) {
     // A tap holds the slide for 30 s; a second tap lets it run again.
     if (count > 1) deck.holdUntil = deck.holdUntil > Date.now() ? 0 : Date.now() + HOLD_MS;
     if (sync.state.localControl) stripUntil = Date.now() + STRIP_MS;
   }
   frame();
-});
+}
+root.addEventListener("pointerup", (ev) => endGesture(ev, false));
+root.addEventListener("pointercancel", (ev) => endGesture(ev, true));
 window.addEventListener("resize", () => {
   lastShape = "";
   drawn = "";

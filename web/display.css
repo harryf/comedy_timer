@@ -1,5 +1,8 @@
 html, body { overflow: hidden; user-select: none; cursor: none; }
 #root, #root > section { position: absolute; inset: 0; }
+/* Swipes are ours: do not let the browser pan, zoom or drag images instead. */
+#root { touch-action: none; }
+#root img { -webkit-user-drag: none; pointer-events: none; }
 
 .eyebrow { font-weight: 700; font-size: 3.2vh; letter-spacing: 0.18em; text-transform: uppercase; color: var(--brand-yellow); }
 .eyebrow--marker { font-family: var(--font-accent); font-weight: 400; letter-spacing: 0.02em; text-transform: none; font-size: 5.6vh; line-height: 1.1; }
