@@ -6,7 +6,7 @@ task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-18T16:05:00+01:00
+updated: 2026-11-18T16:10:00+01:00
 ---
 
 ## Problem
@@ -82,8 +82,8 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - [x] C35: Local control is off until switched on; when on, a tap on the tablet shows start, end set and screen buttons, and they change the state. When off, a tap never changes the show.
 - [x] C36: A lineup can be built without a link: show and host picked from the roster get their slug, photo and handle.
 - [x] C37: The pre-show slides never contain an act's name; they show the flyer, show title, tagline, start time, logo and a QR code to /follow/, and a host slide with face, name, handle and Instagram QR.
-- [x] C38: Break slides: the flyer with BREAK on it, then one slide per act already seen ("Who you saw": face, name, handle, Instagram QR, full brightness), then the host.
-- [x] C39: End slides: a thank you, one slide per act seen since the break (all acts when there was no break), the host, the calendar list, and the next three shows one per slide with flyer and a "Find out more" QR code to the show page.
+- [x] C38: Break slides: the flyer with BREAK on it, then one slide per act of the first half, timed or not ("Who you saw": face, name, handle, Instagram QR, full brightness), then the host.
+- [x] C39: End slides: a thank you, one slide per act of the second half (all acts when the lineup has no interval), the host, the calendar list, and the next three shows one per slide with flyer and a "Find out more" QR code to the show page.
 - [x] C40: Slides rotate by themselves, a swipe moves to the next or previous one, and a tap holds the current slide for 30 s.
 - [x] C41: The content pack and the website refresh carry a flyer per show; the tagline comes from the site repo at build time.
 - [x] C42: A state document saved by v1.1.1 still loads (missing fields get defaults).
@@ -191,4 +191,6 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - The tablet's own refresh ran after the install: pack refreshed 14:52Z, 77 comedians, 14 flyers, 3 taglines.
 - Still open: C26 (the tablet is on the pre-show screen, the logo screen was not shown) and C28 (needs 30 idle minutes on the venue WiFi, then a cold connect). The keep-alive is proven to run; that it cures the dropout at ROBIN's is not.
 - 2026-11-18 16:00 Harry: "Can you make it possible to swipe on the screen between slides". Reproduced on the tablet: a 900 ms swipe (`adb shell input swipe`) did nothing on v1.2.0, only a 200 ms flick had worked, so C40 had passed on too easy a probe. Cause: no `touch-action: none`, so Android took a finger drag as a page pan and cancelled it. v1.2.1 (46b8c1a), installed on his word: 900 ms swipe left, 150 ms swipe left and 1200 ms swipe right each moved one slide and showed "holding 30 s" (screencaps read); state v 148 before and after, multicast lock held.
+- 2026-11-18 16:03 Harry: "what's missing in the break and the end slides is the slides for the comedians that performed in the previous half. Note that some shows don't have a break just a straight through". Reproduced from the tablet's state: Promessi Spassi, six acts in two halves, break screen, no act marked done because no set had been timed, so no act slide. C38 and C39 reworded: halves come from the lineup. v1.2.2 (7d08b5d) installed on his word: state v 149 before and after; break deck on the tablet has seven dots (flyer, four first half acts, two hosts) and a swipe showed "Who you saw, FRANCES D., @fradalla" (screencap read). `bun test` 34 pass.
+- 2026-11-18 16:03 Harry: "add the tagline to comedians.json on the site". Site commit ce6838ea pushed on that word (one file, `pages/comedians.json`); site health check 166/166; live JSON carries `tagline` on all 14 shows, 3 non-empty. The tablet's refresh after the install kept 3 taglines and 14 flyers.
 
