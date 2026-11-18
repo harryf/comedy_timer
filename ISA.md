@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 32/52
+progress: 44/51
 iteration: 3
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-18T15:45:00+01:00
+updated: 2026-11-18T16:55:00+01:00
 ---
 
 ## Problem
@@ -78,19 +78,19 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - [ ] C31: The keep-alive makes the tablet send address lookups (ARP) every few seconds and a packet to every phone that has talked to it, so the network and the phones keep learning where the tablet is (`ip neigh` on the tablet shows the probe targets).
 - [ ] C32: An open host page exchanges traffic with the tablet at least every 8 s, gives up on a silent request after 12 s, and reconnects at once when the phone wakes or regains the network.
 - [ ] C33: The tablet keeps a network log (address, phones seen, keep-alive counts, network changes) that the host Setup tab shows.
-- [ ] C34: A gear on the tablet, held for about a second, opens a settings drawer with the host controls (lineup, times, live buttons) and the phone remote QR code; nothing in it needs a phone.
-- [ ] C35: Local control is off until switched on; when on, a tap on the tablet shows start, end set and screen buttons, and they change the state. When off, a tap never changes the show.
-- [ ] C36: A lineup can be built without a link: show and host picked from the roster get their slug, photo and handle.
-- [ ] C37: The pre-show slides never contain an act's name; they show the flyer, show title, tagline, start time, logo and a QR code to /follow/, and a host slide with face, name, handle and Instagram QR.
-- [ ] C38: Break slides: the flyer with BREAK on it, then one slide per act already seen ("Who you saw": face, name, handle, Instagram QR, full brightness), then the host.
-- [ ] C39: End slides: a thank you, one slide per act seen since the break (all acts when there was no break), the host, the calendar list, and the next three shows one per slide with flyer and a "Find out more" QR code to the show page.
-- [ ] C40: Slides rotate by themselves, a swipe moves to the next or previous one, and a tap holds the current slide for 30 s.
-- [ ] C41: The content pack and the website refresh carry a flyer per show; the tagline comes from the site repo at build time.
-- [ ] C42: A state document saved by v1.1.1 still loads (missing fields get defaults).
+- [x] C34: A gear on the tablet, held for about a second, opens a settings drawer with the host controls (lineup, times, live buttons) and the phone remote QR code; nothing in it needs a phone.
+- [x] C35: Local control is off until switched on; when on, a tap on the tablet shows start, end set and screen buttons, and they change the state. When off, a tap never changes the show.
+- [x] C36: A lineup can be built without a link: show and host picked from the roster get their slug, photo and handle.
+- [x] C37: The pre-show slides never contain an act's name; they show the flyer, show title, tagline, start time, logo and a QR code to /follow/, and a host slide with face, name, handle and Instagram QR.
+- [x] C38: Break slides: the flyer with BREAK on it, then one slide per act already seen ("Who you saw": face, name, handle, Instagram QR, full brightness), then the host.
+- [x] C39: End slides: a thank you, one slide per act seen since the break (all acts when there was no break), the host, the calendar list, and the next three shows one per slide with flyer and a "Find out more" QR code to the show page.
+- [x] C40: Slides rotate by themselves, a swipe moves to the next or previous one, and a tap holds the current slide for 30 s.
+- [x] C41: The content pack and the website refresh carry a flyer per show; the tagline comes from the site repo at build time.
+- [x] C42: A state document saved by v1.1.1 still loads (missing fields get defaults).
 - [ ] C43: v1.2.0 is installed on the tablet, its saved state survives, and the new slides and the drawer render there (after: C34, C37).
-- [ ] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
-- [ ] A6: Anti: nothing new makes the set clock smaller or adds a moving element to the set screen.
-- [ ] Antecedent: every QR slide stays at least 12 s and the code is at least a quarter of the screen height, so a phone at the bar can scan it.
+- [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
+- [x] A6: Anti: nothing new makes the set clock smaller or adds a moving element to the set screen.
+- [x] Antecedent: every QR slide stays at least 12 s and the code is at least a quarter of the screen height, so a phone at the bar can scan it.
 - [x] Antecedent: on the set screen the clock digits are at least half the screen height, so they read from 6 m on an 11 inch panel.
 - [x] A1: Anti: the built `www` folder references no external URL for anything it needs to render (QR targets and the site base for the refresh are the only outside addresses).
 - [x] A2: Anti: the site repo has no change from this work.
@@ -169,3 +169,17 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - C27: 11 s after the install the tablet's pack.json carried refreshed 2026-11-17T19:15:18Z with 77 comedians, 14 shows, 65 events, and the tablet served its mirrored site-comedians.json (200, 21 KB): the Kotlin fetch ran against the live site. Mirror without the key on the tablet: 403.
 - C29: v1.1.1 (8a527af) on the tablet; a UDP listener on the Mac heard "stage-timer" from the tablet's address twice in 10 s. State before and after the install: v 81, pre-show, 8 acts.
 - C28 open: needs a cold connect after a long idle; not possible mid-show.
+- v1.2.0 (commit 46ebc78), 2026-11-18. `bun test`: 33 pass, 0 fail (test/slides.test.ts covers C35 default, C37 to C39, C42; test/refresh.test.ts covers C41). APK builds (`bun tools/android.ts apk` exit 0, version.json 1.2.0 46ebc78).
+- C34, A5: Chrome, display in a 1280x800 frame against the dev shell: a short press on the gear gave the toast "Hold the gear for a second to open settings" and no drawer; a 1.3 s hold opened the drawer with the host page inside (START, screen buttons, lineup) and a "Phone remote" tab with QR code and address. Left untouched, the drawer closed by itself after 180 s and its iframe was gone. No other screen draws the pairing code.
+- C35: Chrome: with touch control off a tap changed nothing (state version 0 before and after, strip hidden). Switched on in the drawer, a tap showed START (Andy Cameron, 15 min), Pre-show, Break, End, Host; START put the tablet on the set screen (state: screen set, on stage s5), the strip then offered END SET, Restart and Undo and hid itself within 8 s.
+- C36: Chrome, host page in a 390 px frame: show "comedy brew" and host "adonis" typed and saved gave show slug comedybrew and host Adonis with slug and photo; picking Woocash next brought his own handle. No sideways scroll (375 of 390).
+- C37: Chrome: pre-show showed the Jokes, Jokes, Jokes flyer, title, tagline and "Follow us" QR; 10 s later the host slide (WOOCASH, @woocash.comedy, Instagram QR). No start time line on the day checked: the show had no date that day (start time itself is in the test).
+- C38: Chrome: break showed the flyer with a red BREAK stamp and a running break clock, then "Who you saw" ADONIS with photo, handle and QR at full brightness.
+- C39: Chrome: end showed THANK YOU on the flyer, then Alex Blue, Amanda Palmer (the two acts after the break), the host, the calendar with six dates, then Jackpot Comedy, Promessi Spassi and Comedy Brew each with flyer, date, venue and a "Find out more" QR. A portrait flyer is shown whole (768x800 box, letterboxed).
+- C40, Antecedent: flyer to host slide by itself between the 3 s and 13 s captures; a swipe moved one slide and showed "holding 29 s", still the same slide 17 s later ("holding 12 s"). QR codes are 240 px of 800 (30% of the height); slide times are 12 s and 15 s.
+- C41: `bun run pack`: 14 shows, 14 flyers, 3 taglines. A refresh against the live site in the dev shell kept every flyer and tagline and added page addresses.
+- A6: set screen after the change: clock box 651 px of 800 high, as before; the gear is static at 18% opacity above the progress bar.
+- C32 (part, dev shell): an idle poll came back after 8003 ms; with the shell stopped the page showed "no connection" 70 ms later and was back 330 ms after the restart; a request that hung was given up after 12 s. The Kotlin side has not run yet.
+- A1 again: outside addresses in the built www: calendar QR, /follow/, the site base, instagram.com, the SVG namespace.
+- Open, all waiting for the tablet on USB: C30, C31, C33 (Kotlin only), C32 on the tablet, C43, and from before C26 and C28. The tablet left adb at about 15:46 while the APK was building; nothing was installed.
+
