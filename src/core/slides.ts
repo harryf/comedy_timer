@@ -2,7 +2,10 @@
 // Pure: the display turns each slide into HTML and decides when to move on.
 //
 // Rule from Harry: no act is named before they have been on. The pre-show never
-// lists the lineup; break and end only show acts that are done.
+// lists the lineup. The break shows the first half, the end shows the second
+// half; a show with no interval shows everyone at the end. The halves come from
+// the lineup, not from which sets were timed: the host may not have run the
+// clock for every act, and the slides must still be there.
 
 import type { Pack, PackEvent, PackShow } from "./lineup";
 import type { Person, Slot, State } from "./state";
@@ -45,12 +48,22 @@ export function nextShows(events: PackEvent[], now: number, count: number): Pack
   return out;
 }
 
-/** Acts to show at the end: the ones done since the break, or everyone who was on when there was no break. */
+const hasInterval = (s: State) => s.slots.some((x) => x.half === 2);
+
+/** Acts for the break: the first half. Without an interval in the lineup, whoever has been on so far. */
+export function actsBeforeBreak(s: State): Slot[] {
+  return hasInterval(s) ? s.slots.filter((x) => x.half === 1) : s.slots.filter((x) => x.done);
+}
+
+/**
+ * Acts for the end: the second half. Without an interval in the lineup it is the acts
+ * after an unplanned break (the ones not shown then), and everyone when the show ran straight through.
+ */
 export function actsSinceBreak(s: State): Slot[] {
-  const done = s.slots.filter((x) => x.done);
+  if (hasInterval(s)) return s.slots.filter((x) => x.half === 2);
   const before = new Set(s.seenAtBreak);
-  const after = done.filter((x) => !before.has(x.id));
-  return after.length && after.length < done.length ? after : done;
+  const after = s.slots.filter((x) => !before.has(x.id));
+  return after.length ? after : s.slots;
 }
 
 export function slidesFor(s: State, pack: Pack, now: number): Slide[] {
@@ -61,7 +74,7 @@ export function slidesFor(s: State, pack: Pack, now: number): Slide[] {
   const act = (x: Slot): Slide => ({ kind: "person", role: "act", person: x });
 
   if (s.screen === "start") return [flyer, ...hosts];
-  if (s.screen === "break") return [flyer, ...s.slots.filter((x) => x.done).map(act), ...hosts];
+  if (s.screen === "break") return [flyer, ...actsBeforeBreak(s).map(act), ...hosts];
 
   const coming = upcomingEvents(pack.events, now);
   const calendar: Slide[] = coming.length ? [{ kind: "calendar", events: coming.slice(0, 6) }] : [];

@@ -46,8 +46,8 @@ Everything the phone does is in the tablet's drawer (hold the gear): paste a Lin
 | Screen | Slides |
 |---|---|
 | Pre-show | The show's flyer with title, tagline, start time and a QR code to /follow/; then the host. No act is named before they have been on. |
-| Break | The flyer with BREAK across it; then one slide per act already seen (photo, name, Instagram handle, QR code to their profile); then the host. |
-| End | Thank you; one slide per act since the break; the host; the calendar; the next three shows, each with flyer and a "Find out more" QR code. |
+| Break | The flyer with BREAK across it; then one slide per act of the first half (photo, name, Instagram handle, QR code to their profile); then the host. |
+| End | Thank you; one slide per act of the second half, or every act when the show ran straight through; the host; the calendar; the next three shows, each with flyer and a "Find out more" QR code. |
 
 Slides change by themselves every 12 to 15 seconds. Swipe to move, tap to hold a slide for 30 seconds (tap again to let go).
 

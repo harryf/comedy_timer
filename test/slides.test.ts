@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { initialState, normalize, reduce, type Action, type State } from "../src/core/state";
-import { actsSinceBreak, nextShows, slidesFor, startsAt, type Slide } from "../src/core/slides";
+import { actsBeforeBreak, actsSinceBreak, nextShows, slidesFor, startsAt, type Slide } from "../src/core/slides";
 import type { Pack } from "../src/core/lineup";
 
 const NOW = Date.parse("2026-11-19T19:00:00+01:00");
@@ -57,7 +57,7 @@ test("break: the flyer, the acts seen so far one by one, then the host", () => {
   expect(names(slidesFor(s, pack, NOW))).toEqual(["flyer", "act:Ana", "act:Ben", "host:Harry"]);
 });
 
-test("end: thank you, acts since the break, host, calendar, the next three different shows", () => {
+test("end after an unplanned break: thank you, every act not shown at the break, host, calendar, the next three different shows", () => {
   const s = run(
     [{ type: "start" }, { type: "endSet" }, { type: "screen", screen: "break" }, { type: "start" }, { type: "endSet" }, { type: "start" }, { type: "screen", screen: "end" }],
     loaded(),
@@ -67,6 +67,7 @@ test("end: thank you, acts since the break, host, calendar, the next three diffe
     "flyer",
     "act:Ben",
     "act:Cy",
+    "act:Dee",
     "host:Harry",
     "calendar",
     "show:jokesjokesjokes",
@@ -75,9 +76,33 @@ test("end: thank you, acts since the break, host, calendar, the next three diffe
   ]);
 });
 
-test("end without a break shows everyone who was on", () => {
+test("a straight through show: the end shows every act, timed or not", () => {
   const s = run([{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "screen", screen: "end" }], loaded());
-  expect(actsSinceBreak(s).map((x) => x.name)).toEqual(["Ana", "Ben"]);
+  expect(actsSinceBreak(s).map((x) => x.name)).toEqual(["Ana", "Ben", "Cy", "Dee"]);
+  const untimed = run([{ type: "screen", screen: "end" }], loaded());
+  expect(actsSinceBreak(untimed).length).toBe(4);
+});
+
+test("a lineup with an interval: break shows the first half, end the second, even when no set was timed", () => {
+  const two = run([
+    {
+      type: "loadLineup",
+      show: { slug: "comedybrew", name: "Comedy Brew" },
+      hosts: [{ name: "Harry", handle: "harryf.cks" }],
+      acts: [
+        { name: "Ana", handle: "ana", role: "spot", half: 1 },
+        { name: "Ben", handle: "ben", role: "spot", half: 1 },
+        { name: "Cy", handle: "", role: "spot", half: 2 },
+        { name: "Dee", handle: "dee", role: "headliner", half: 2 },
+      ],
+    },
+  ]);
+  expect(names(slidesFor(two, pack, NOW))).toEqual(["flyer", "host:Harry"]);
+  const atBreak = run([{ type: "screen", screen: "break" }], two);
+  expect(names(slidesFor(atBreak, pack, NOW))).toEqual(["flyer", "act:Ana", "act:Ben", "host:Harry"]);
+  const atEnd = run([{ type: "screen", screen: "end" }], atBreak);
+  expect(names(slidesFor(atEnd, pack, NOW + 3 * 3600_000)).slice(0, 4)).toEqual(["flyer", "act:Cy", "act:Dee", "host:Harry"]);
+  expect(actsBeforeBreak(atEnd).map((x) => x.name)).toEqual(["Ana", "Ben"]);
 });
 
 test("no lineup: one flyer slide, and the end still sells the next shows", () => {

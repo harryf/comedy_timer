@@ -58,10 +58,18 @@ export function planPack(old: Pack, site: SiteComedians | null, siteEvents: Site
       if (!fresh && c.photo) wanted.push({ slug: c.slug, url: c.photo });
       return { slug: c.slug, name: c.name, handle: cleanHandle(c.instagram), photo: had?.photo ?? "", v: had?.v ?? "" };
     });
-    // The site lists names and hosts; tagline, flyer and page address already in the pack stay.
+    // The site lists names, hosts and taglines; flyer and page address already in the pack stay.
     const had = new Map(old.shows.map((s) => [s.slug, s]));
     if (site.shows.length) {
-      shows = site.shows.map((s) => ({ ...had.get(s.slug), slug: s.slug, name: s.name, hosts: s.hosts ?? [], ...(s.tagline ? { tagline: s.tagline } : {}) }));
+      shows = site.shows.map((s) => {
+        const show: PackShow = { ...had.get(s.slug), slug: s.slug, name: s.name, hosts: s.hosts ?? [] };
+        // The site sends "" for a show without a tagline: that clears an old one. No key at all keeps what the pack has.
+        if (typeof s.tagline === "string") {
+          if (s.tagline) show.tagline = s.tagline;
+          else delete show.tagline;
+        }
+        return show;
+      });
     }
   }
   let events: PackEvent[] = old.events;

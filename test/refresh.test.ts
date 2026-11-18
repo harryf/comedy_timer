@@ -53,6 +53,10 @@ test("flyers: a show keeps its tagline and flyer, only a new or changed flyer is
   const next = applyFlyers(pack, flyers, new Set(["tall-order"]));
   expect(next.shows[1]).toMatchObject({ flyer: "pack/flyers/tall-order.webp", flyerSrc: "https://inyourfacecomedy.ch/assets/img/uploads/tall.webp" });
   expect(planPack(next, site, siteEvents, "LATER").flyers).toEqual([]);
+  const withTag = { ...site, shows: [{ slug: "comedybrew", name: "Comedy Brew", hosts: [], tagline: "New line" }, { slug: "tall-order", name: "Tall Order", hosts: [], tagline: "" }] };
+  expect(planPack(old, withTag, siteEvents, "NOW").pack.shows.map((s) => s.tagline)).toEqual(["New line", undefined]);
+  const cleared = { ...site, shows: [{ slug: "comedybrew", name: "Comedy Brew", hosts: [], tagline: "" }] };
+  expect(planPack(old, cleared, siteEvents, "NOW").pack.shows[0].tagline).toBeUndefined();
   expect(flyerPath("x", "https://inyourfacecomedy.ch/a.gif")).toBe("");
   expect(flyerPath("../x", "https://inyourfacecomedy.ch/a.png")).toBe("");
 });
