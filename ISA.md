@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 44/51
+progress: 49/51
 iteration: 3
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-18T16:55:00+01:00
+updated: 2026-11-18T15:58:00+01:00
 ---
 
 ## Problem
@@ -74,10 +74,10 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - [x] C29: The tablet sends a keep-alive broadcast every few seconds while the app runs.
 - [ ] C26: The refreshed app (v1.1.0) is installed on the tablet and its logo screen shows the version line (after: C25).
 - [x] C27: A refresh run on the tablet itself reports the comedian count from the live site (after: C26).
-- [ ] C30: The tablet holds its WiFi multicast lock for as long as the app runs (`dumpsys wifi` lists it under "Multicast Locks held").
-- [ ] C31: The keep-alive makes the tablet send address lookups (ARP) every few seconds and a packet to every phone that has talked to it, so the network and the phones keep learning where the tablet is (`ip neigh` on the tablet shows the probe targets).
-- [ ] C32: An open host page exchanges traffic with the tablet at least every 8 s, gives up on a silent request after 12 s, and reconnects at once when the phone wakes or regains the network.
-- [ ] C33: The tablet keeps a network log (address, phones seen, keep-alive counts, network changes) that the host Setup tab shows.
+- [x] C30: The tablet holds its WiFi multicast lock for as long as the app runs (`dumpsys wifi` lists it under "Multicast Locks held").
+- [x] C31: The keep-alive makes the tablet send address lookups (ARP) every few seconds and a packet to every phone that has talked to it, so the network and the phones keep learning where the tablet is (`ip neigh` on the tablet shows the probe targets).
+- [x] C32: An open host page exchanges traffic with the tablet at least every 8 s, gives up on a silent request after 12 s, and reconnects at once when the phone wakes or regains the network.
+- [x] C33: The tablet keeps a network log (address, phones seen, keep-alive counts, network changes) that the host Setup tab shows.
 - [x] C34: A gear on the tablet, held for about a second, opens a settings drawer with the host controls (lineup, times, live buttons) and the phone remote QR code; nothing in it needs a phone.
 - [x] C35: Local control is off until switched on; when on, a tap on the tablet shows start, end set and screen buttons, and they change the state. When off, a tap never changes the show.
 - [x] C36: A lineup can be built without a link: show and host picked from the roster get their slug, photo and handle.
@@ -87,7 +87,7 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - [x] C40: Slides rotate by themselves, a swipe moves to the next or previous one, and a tap holds the current slide for 30 s.
 - [x] C41: The content pack and the website refresh carry a flyer per show; the tagline comes from the site repo at build time.
 - [x] C42: A state document saved by v1.1.1 still loads (missing fields get defaults).
-- [ ] C43: v1.2.0 is installed on the tablet, its saved state survives, and the new slides and the drawer render there (after: C34, C37).
+- [x] C43: v1.2.0 is installed on the tablet, its saved state survives, and the new slides and the drawer render there (after: C34, C37).
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
 - [x] A6: Anti: nothing new makes the set clock smaller or adds a moving element to the set screen.
 - [x] Antecedent: every QR slide stays at least 12 s and the code is at least a quarter of the screen height, so a phone at the bar can scan it.
@@ -182,4 +182,12 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - C32 (part, dev shell): an idle poll came back after 8003 ms; with the shell stopped the page showed "no connection" 70 ms later and was back 330 ms after the restart; a request that hung was given up after 12 s. The Kotlin side has not run yet.
 - A1 again: outside addresses in the built www: calendar QR, /follow/, the site base, instagram.com, the SVG namespace.
 - Open, all waiting for the tablet on USB: C30, C31, C33 (Kotlin only), C32 on the tablet, C43, and from before C26 and C28. The tablet left adb at about 15:46 while the APK was building; nothing was installed.
+- 2026-11-18 15:53 v1.2.0 installed on the tablet on Harry's "Deploy!" (`adb install` Success, versionName 1.2.0, version.json 46ebc78). The app was not running and no show was on.
+- C43: saved state before (read from files/state.json) and after: v 143, pre-show, Jokes, Jokes, Jokes, host Woocash, 8 acts; the old document had no seenAtBreak or localControl and loaded. Screencaps read: flyer slide with title, tagline and QR, then the host slide, full screen with no system bars; a 1.4 s press on the gear opened the drawer with the host page (START Ludovica 10 min, screen buttons, lineup); Close closed it; a swipe showed "holding 28 s". State version still 143 after all touches.
+- C30: `dumpsys wifi`, Multicast Locks held: `Multicaster{stage-timer uid=10325}`.
+- C31: `ip neigh` on the tablet 6 s after start: three random subnet addresses in FAILED or INCOMPLETE (ARP requests went out). `/api/net`: keep-alive 20 sent, 0 failed; the Mac and one more device listed as clients.
+- C32: over WiFi from the Mac, an idle `GET /api/state?wait=<v>` returned after 8.04 s; state 200 in 0.22 s.
+- C33: `/api/net` on the tablet: address, router, lock held, counts, clients, events ("network up", "address ... on wlan0", "... connected"); 403 without the key from outside, as is `/api/info`.
+- The tablet's own refresh ran after the install: pack refreshed 14:52Z, 77 comedians, 14 flyers, 3 taglines.
+- Still open: C26 (the tablet is on the pre-show screen, the logo screen was not shown) and C28 (needs 30 idle minutes on the venue WiFi, then a cold connect). The keep-alive is proven to run; that it cures the dropout at ROBIN's is not.
 
