@@ -6,7 +6,7 @@ task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-18T15:58:00+01:00
+updated: 2026-11-18T16:05:00+01:00
 ---
 
 ## Problem
@@ -190,4 +190,5 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - C33: `/api/net` on the tablet: address, router, lock held, counts, clients, events ("network up", "address ... on wlan0", "... connected"); 403 without the key from outside, as is `/api/info`.
 - The tablet's own refresh ran after the install: pack refreshed 14:52Z, 77 comedians, 14 flyers, 3 taglines.
 - Still open: C26 (the tablet is on the pre-show screen, the logo screen was not shown) and C28 (needs 30 idle minutes on the venue WiFi, then a cold connect). The keep-alive is proven to run; that it cures the dropout at ROBIN's is not.
+- 2026-11-18 16:00 Harry: "Can you make it possible to swipe on the screen between slides". Reproduced on the tablet: a 900 ms swipe (`adb shell input swipe`) did nothing on v1.2.0, only a 200 ms flick had worked, so C40 had passed on too easy a probe. Cause: no `touch-action: none`, so Android took a finger drag as a page pan and cancelled it. v1.2.1 (46b8c1a), installed on his word: 900 ms swipe left, 150 ms swipe left and 1200 ms swipe right each moved one slide and showed "holding 30 s" (screencaps read); state v 148 before and after, multicast lock held.
 

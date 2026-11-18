@@ -38,6 +38,7 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 - A `WifiManager.MulticastLock` releases itself when the object is garbage collected. v1.1.1 created it without keeping a reference and it was never held. It lives in a field of `TimerApp` now; check with `adb shell dumpsys wifi | grep -A3 "Multicast Locks held"`.
 - The long poll is 8 s on purpose and `src/sync.ts` aborts a silent request after 12 s and reconnects on `visibilitychange`, `online` and `pageshow`. A websocket would add nothing to this.
 - To stop the dev shell use `lsof -ti tcp:8099 -sTCP:LISTEN | xargs kill`. Without `-sTCP:LISTEN` the list includes Chrome's network process.
+- `#root` has `touch-action: none`. Without it Android treats a finger drag as a page pan and fires `pointercancel`, and only a very fast flick gets through. Test swipes on the tablet slowly: `adb shell input swipe 1100 600 500 620 900`.
 - Port 8080 on Harry's Mac belongs to another service: use a different port for `bun run dev` (8099 worked) and 18080 for the USB forward.
 - NanoHTTPD's body parser assumes ASCII; the server reads the raw request bytes itself so names like Fücks survive.
 - Toolchain: `brew` openjdk@17, gradle, casks android-platform-tools and android-commandlinetools; SDK at `$(brew --prefix)/share/android-commandlinetools`. Gradle wrapper 8.11.1, AGP 8.7.3, Kotlin 2.0.21. `tools/android.ts` sets `JAVA_HOME` and `ANDROID_HOME` itself.
