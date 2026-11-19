@@ -30,7 +30,7 @@ Tablet: Settings, About tablet, Software information, tap Build number seven tim
 
 ## On the night
 
-1. Join the tablet to the venue WiFi (or the host's phone hotspot) and open Stage Timer.
+1. Join the tablet to the venue WiFi (or the host's phone hotspot) and open Stage Timer. It opens by itself when the tablet starts; otherwise it is in the app list (swipe up on the home screen).
 2. Hold the gear in the bottom left corner of the tablet for a second. The drawer that opens has the same controls as the phone, and under "Phone remote" the tablet's address and a QR code. Scan it with the host phone on the same network. The phone stays paired.
 3. Setup tab: paste the Lineup Maker link, check the times.
 4. Live tab: the big button is START, then END SET, then START. Screen buttons switch to pre-show, break and end. Every big action has a ten second Undo.

@@ -44,6 +44,8 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 - Toolchain: `brew` openjdk@17, gradle, casks android-platform-tools and android-commandlinetools; SDK at `$(brew --prefix)/share/android-commandlinetools`. Gradle wrapper 8.11.1, AGP 8.7.3, Kotlin 2.0.21. `tools/android.ts` sets `JAVA_HOME` and `ANDROID_HOME` itself.
 - The tablet gets a new address on every network; the host rescans the QR code there.
 - adb authorisation on the tablet expires after 7 days without a connection (developer option "Disable adb authorisation timeout" is off).
+- Start with the tablet: `BootReceiver.kt` opens the app on BOOT_COMPLETED. Android blocks a background app from opening a screen unless it holds "Appear on top" (SYSTEM_ALERT_WINDOW); `bun run deploy` grants it with `adb shell appops set ch.inyourfacecomedy.timer SYSTEM_ALERT_WINDOW allow`. Not yet proven by a real restart (ISA C44).
+- An adb install puts no icon on the home screen: the app is in the app list (swipe up), from where it can be added to Home.
 - `adb shell am start` takes the screen away from whoever is using the tablet. Never run it, a force-stop or a deploy during a show.
 
 ## Open

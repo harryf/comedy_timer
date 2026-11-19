@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 49/51
+progress: 49/52
 iteration: 3
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-18T16:10:00+01:00
+updated: 2026-11-19T19:02:00+01:00
 ---
 
 ## Problem
@@ -19,7 +19,7 @@ The tablet hangs opposite the stage. A comedian walks up, the host taps one big 
 
 ## Out of Scope
 
-A published app in the Play Store. Any change to the IYF website repo (a public `comedians.json` for over-the-air content updates is a later step and needs Harry's word). Start on boot and a locked kiosk launcher. Audio signals. Recording set lengths for later. Multiple tablets in one room.
+A published app in the Play Store. Any change to the IYF website repo (a public `comedians.json` for over-the-air content updates is a later step and needs Harry's word). A locked kiosk launcher. Audio signals. Recording set lengths for later. Multiple tablets in one room.
 
 ## Principles
 
@@ -88,6 +88,7 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - [x] C41: The content pack and the website refresh carry a flyer per show; the tagline comes from the site repo at build time.
 - [x] C42: A state document saved by v1.1.1 still loads (missing fields get defaults).
 - [x] C43: v1.2.0 is installed on the tablet, its saved state survives, and the new slides and the drawer render there (after: C34, C37).
+- [ ] C44: After the tablet restarts, the app is on screen without anyone touching it. [DEFERRED-VERIFY: one restart of the tablet, then a screencap]
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
 - [x] A6: Anti: nothing new makes the set clock smaller or adds a moving element to the set screen.
 - [x] Antecedent: every QR slide stays at least 12 s and the code is at least a quarter of the screen height, so a phone at the bar can scan it.
@@ -193,4 +194,6 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - 2026-11-18 16:00 Harry: "Can you make it possible to swipe on the screen between slides". Reproduced on the tablet: a 900 ms swipe (`adb shell input swipe`) did nothing on v1.2.0, only a 200 ms flick had worked, so C40 had passed on too easy a probe. Cause: no `touch-action: none`, so Android took a finger drag as a page pan and cancelled it. v1.2.1 (46b8c1a), installed on his word: 900 ms swipe left, 150 ms swipe left and 1200 ms swipe right each moved one slide and showed "holding 30 s" (screencaps read); state v 148 before and after, multicast lock held.
 - 2026-11-18 16:03 Harry: "what's missing in the break and the end slides is the slides for the comedians that performed in the previous half. Note that some shows don't have a break just a straight through". Reproduced from the tablet's state: Promessi Spassi, six acts in two halves, break screen, no act marked done because no set had been timed, so no act slide. C38 and C39 reworded: halves come from the lineup. v1.2.2 (7d08b5d) installed on his word: state v 149 before and after; break deck on the tablet has seven dots (flyer, four first half acts, two hosts) and a swipe showed "Who you saw, FRANCES D., @fradalla" (screencap read). `bun test` 34 pass.
 - 2026-11-18 16:03 Harry: "add the tagline to comedians.json on the site". Site commit ce6838ea pushed on that word (one file, `pages/comedians.json`); site health check 166/166; live JSON carries `tagline` on all 14 shows, 3 non-empty. The tablet's refresh after the install kept 3 taglines and 14 flyers.
+- 2026-11-19 18:56 Harry: "I quit the app and it's gone". Not gone: `pm list packages` showed v1.2.2 installed; an adb install puts no icon on the home screen, only in the app list. Launched it for him.
+- 2026-11-19 18:57 Harry: "make it start by itself when the tablet powers on". v1.3.0 (ce26613): `BootReceiver` on BOOT_COMPLETED opens MainActivity; Android allows that from the background only with "Appear on top" (SYSTEM_ALERT_WINDOW), granted over adb. Chosen over making the app the Home launcher: no change to how the tablet is used. Installed on his word, "Install now, no restart" (Comedy Brew at 19:30). Read back: versionName 1.3.0, appop allow, receiver registered for BOOT_COMPLETED, state v 310 (Comedy Brew, 8 acts) before and after, lock held. C44 itself is NOT proven: it needs a restart. Unknown until then: whether a lock screen PIN delays it until the first unlock, and whether Samsung holds the boot signal back.
 
