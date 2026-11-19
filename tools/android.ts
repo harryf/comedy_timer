@@ -53,6 +53,8 @@ if (task === "deploy") {
     process.exit(1);
   }
   run(["adb", "install", "-r", APK]);
+  // Lets the app open itself when the tablet starts (see BootReceiver.kt). Survives updates; set again here in case it was switched off.
+  run(["adb", "shell", "appops", "set", APP, "SYSTEM_ALERT_WINDOW", "allow"]);
   run(["adb", "shell", "am", "start", "-n", `${APP}/.MainActivity`]);
 }
 
