@@ -14,6 +14,7 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 - `src/refresh.ts`: content refresh from the website (`/comedians.json`, `/events.json`, changed photos). `planPack()` and `applyPhotos()` are pure and tested; the display runs a refresh 5 s after start and every six hours, the host page has a button under Setup.
 - `tools/pack.ts`: content pack from the site repo, read only (`$IYF_SITE`, default `~/Code/personal/inyourfacecomedy`): comedians, 480 px photos, shows (name, hosts, tagline, flyer, page address), events. The flyer is the post's `thumbnail` (square or portrait), else its wide image. The refresh takes flyers and page addresses from `events.json` and taglines from `comedians.json` (field added to the site 2026-11-18). Output `pack/` is generated and gitignored, as is `android/app/src/main/assets/www/`.
 - `brand/`: the three source logos (EPS, PNG, spinning GIF); `tools/build.ts` copies the PNG and GIF into the web app.
+- `tools/remote.ts` + `src/core/remote.ts`: laptop remote (`bun run remote <cmd>`). `pair` reads address and key over adb (the forward arrives as 127.0.0.1, so `/api/info` answers) into `.timer-remote.json` (mode 600, gitignored); every other command talks to the tablet over WiFi (or `--usb`) with the same read, `reduce`, compare and swap write as the host page. `status` prints the show, `open` opens the host page in the Mac browser, `undo` restores the state before its last write. Commands map to actions in `commandFor()`, tested.
 - `tools/dev.ts`: bun stand-in for the Kotlin server with the same API (key `dev`).
 
 ## Commands
@@ -26,7 +27,7 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 - The version lives in `package.json` only. Gradle reads it, and `tools/build.ts` writes `version.json` (version, commit, build time) for the logo screen and the Setup tab. Bump it for every deploy Harry will see.
 - `State` is persisted on the tablet. Every read goes through `normalize()` in `state.ts`, which fills fields an older version did not save. A new field needs a default there and a test.
 - The display must render with no network. The only outside addresses in the built `www` are QR targets (calendar, /follow/, show pages, Instagram profiles) and the site base that the refresh hands to the shell.
-- The pairing key never goes in chat, logs or commits. It lives in the app's SharedPreferences and reaches a phone only through the QR code in the tablet's settings drawer (which closes after three minutes untouched). `/api/info` answers to the tablet itself only.
+- The pairing key never goes in chat, logs or commits. It lives in the app's SharedPreferences and reaches a phone only through the QR code in the tablet's settings drawer (which closes after three minutes untouched), or to this Mac through `bun run remote pair` into the gitignored `.timer-remote.json`. Never print or cat that file. `/api/info` answers to the tablet itself only.
 - The site repo is read only from here.
 - Verify UI in a real browser against `bun run dev` (display in a 1280x800 frame, host in a 390 px frame), then on the tablet with `adb exec-out screencap -p`.
 

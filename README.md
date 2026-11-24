@@ -37,6 +37,15 @@ Tablet: Settings, About tablet, Software information, tap Build number seven tim
 
 With no lineup loaded the Live tab is a plain timer: pick the minutes, START, STOP.
 
+## From the laptop
+
+With the cable in once: `bun run remote pair`. It saves the address and key of the tablet in `.timer-remote.json` (private, not committed). Then, on the same WiFi as the tablet, no cable needed:
+
+- `bun run remote open`: the phone controls in the browser on this Mac.
+- `bun run remote status`, `start [act]`, `end`, `add 30`, `add -1:00`, `next <act>`, `minutes <act> <n>`, `screen break`, `lineup <link>`, `undo`. An act is a name, @handle, position or id.
+- New venue, new address: `bun run remote ip` (cable in) or `bun run remote ip <address>`.
+- WiFi gone but cable in: add `--usb` to any command.
+
 ## Without a phone
 
 Everything the phone does is in the tablet's drawer (hold the gear): paste a Lineup Maker link, or pick the show and host under Setup and add acts one by one. Switch on "Touch control on this tablet" and a tap on the screen brings up START, END SET and the screen buttons for a few seconds. It is off by default so that a guest's tap changes nothing.
