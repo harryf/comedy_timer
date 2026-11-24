@@ -20,6 +20,7 @@ let undo: { label: string; state: State; until: number } | null = null;
 let notice = "";
 let denied = false;
 let confirmClear = 0;
+let confirmReset = 0;
 let version: Version | null = null;
 let refreshing = false;
 let refreshNote = "";
@@ -66,6 +67,7 @@ const UNDOABLE: Partial<Record<Action["type"], string>> = {
   screen: "Screen change",
   removeSlot: "Remove act",
   clearLineup: "Clear lineup",
+  resetShow: "Reset show",
   loadLineup: "Load lineup",
 };
 
@@ -204,6 +206,8 @@ function setupView(s: State): string {
     <p class="hint">When on, a tap on the tablet shows START, END SET and the screen buttons, so a show can run with no phone. Leave it off when the audience can reach the tablet.</p>
 
     <h2>Reset</h2>
+    <button class="btn btn--danger" data-do="reset" ${s.slots.length ? "" : "disabled"}>${confirmReset > Date.now() ? "Tap again to start the show over" : "Reset show"}</button>
+    <p class="hint">Back to the pre-show screen with every act still to come. The lineup and set lengths stay. Use it after a test run.</p>
     <button class="btn btn--danger" data-do="clear">${confirmClear > Date.now() ? "Tap again to clear everything" : "Clear lineup"}</button>
 
     <h2>Comedians and shows</h2>
@@ -447,6 +451,15 @@ root.addEventListener("click", (ev) => {
     }
     case "applydefaults":
       return void act({ type: "setDefaults", defaults: {}, apply: true });
+    case "reset":
+      if (confirmReset > Date.now()) {
+        confirmReset = 0;
+        tab = "live";
+        return void act({ type: "resetShow" });
+      }
+      confirmReset = Date.now() + 4000;
+      setTimeout(rerender, 4100);
+      return rerender();
     case "clear":
       if (confirmClear > Date.now()) {
         confirmClear = 0;

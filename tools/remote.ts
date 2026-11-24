@@ -14,6 +14,7 @@
 //   bun run remote screen <name>     idle, start, link, break, end
 //   bun run remote lineup <link>     load a Lineup Maker link
 //   bun run remote touch on|off      touch control on the tablet
+//   bun run remote reset             start the show over: every act still to come, pre-show screen
 //   bun run remote undo              put back the state from before this tool's last change
 //
 // Add --usb to any command to go over the cable (adb forward, port 18080) instead of WiFi.
@@ -129,7 +130,7 @@ async function write(url: string, cfg: Config, next: (s: State, now: number) => 
 const verb = args[0];
 
 if (!verb || verb === "help" || verb === "--help") {
-  console.log(readFileSync(import.meta.path, "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 19).map((l) => l.slice(3)).join("\n"));
+  console.log(readFileSync(import.meta.path, "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 20).map((l) => l.slice(3)).join("\n"));
   process.exit(0);
 }
 

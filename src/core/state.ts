@@ -32,6 +32,7 @@ export type State = {
 export type Action =
   | { type: "loadLineup"; show: { slug: string; name: string }; hosts: Person[]; acts: (Person & { role: Role; half: 1 | 2 })[] }
   | { type: "clearLineup" }
+  | { type: "resetShow" }
   | { type: "start"; id?: string | null }
   | { type: "endSet" }
   | { type: "restart" }
@@ -125,6 +126,16 @@ export function reduce(prev: State, a: Action, now: number): State {
       const keep = s.defaults;
       const seq = s.seq;
       return { ...initialState(), defaults: keep, seq, screenSince: now, localControl: s.localControl };
+    }
+    case "resetShow": {
+      // Back to the top of the show after a test run: same lineup and minutes, nobody has been on.
+      for (const x of s.slots) x.done = false;
+      s.onStage = null;
+      s.timer = null;
+      s.seenAtBreak = [];
+      s.nextId = firstOpen(s.slots);
+      go(s.slots.length ? "start" : "idle");
+      return s;
     }
     case "start": {
       const target = a.id === undefined ? slot(s.nextId) : slot(a.id);

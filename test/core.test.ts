@@ -195,3 +195,26 @@ test("cleanHandle", () => {
   expect(cleanHandle("@harryf.cks")).toBe("harryf.cks");
   expect(cleanHandle("")).toBe("");
 });
+
+describe("reset show (start over after a test run)", () => {
+  test("every act is open again, nothing runs, pre-show screen; lineup and minutes stay", () => {
+    let s = loaded();
+    s = reduce(s, { type: "setMinutes", id: s.slots[1].id, minutes: 9 }, T0);
+    s = reduce(s, { type: "start" }, T0);
+    s = reduce(s, { type: "endSet" }, T0 + 60_000);
+    s = reduce(s, { type: "screen", screen: "break" }, T0 + 70_000);
+    s = reduce(s, { type: "start" }, T0 + 80_000);
+    const r = reduce(s, { type: "resetShow" }, T0 + 90_000);
+    expect(r.slots.map((x) => x.done)).toEqual(s.slots.map(() => false));
+    expect(r.slots.map((x) => x.id)).toEqual(s.slots.map((x) => x.id));
+    expect(r.slots[1].minutes).toBe(9);
+    expect(r.show).toEqual(s.show);
+    expect(r.hosts).toEqual(s.hosts);
+    expect(r.onStage).toBeNull();
+    expect(r.timer).toBeNull();
+    expect(r.seenAtBreak).toEqual([]);
+    expect(r.nextId).toBe(r.slots[0].id);
+    expect(r.screen).toBe("start");
+    expect(r.screenSince).toBe(T0 + 90_000);
+  });
+});

@@ -52,6 +52,8 @@ export function commandFor(args: string[], s: State, pack: Pack): Command {
       return { action: { type: "endSet" } };
     case "restart":
       return { action: { type: "restart" } };
+    case "reset":
+      return { action: { type: "resetShow" } };
     case "screen": {
       const screen = SCREENS.find((x) => x === arg);
       return screen ? { action: { type: "screen", screen } } : { error: `Screen must be one of: ${SCREENS.join(", ")}.` };

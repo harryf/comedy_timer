@@ -114,7 +114,6 @@ function setScreen(s: State): string {
 }
 
 function linkScreen(s: State): string {
-  const next = slotById(s, s.nextId);
   return `
   <section class="link">
     <header class="link__head">
@@ -126,16 +125,7 @@ function linkScreen(s: State): string {
       </div>
     </header>
     <div class="clockbox clockbox--link"><div class="clock clock--link" id="clock"></div></div>
-    ${
-      next
-        ? `<footer class="next">
-            <span class="next__label">NEXT</span>
-            ${avatar(next, "avatar next__photo")}
-            <span class="next__who"><b>${esc(next.name)}</b><small>${esc(at(next.handle))}</small></span>
-            <span class="next__min"><b>${minutesLabel(next.minutes)}</b> MIN</span>
-          </footer>`
-        : `<footer class="next next--none"><span class="next__label">${SITE_LABEL}</span></footer>`
-    }
+    <footer class="next next--none"><span class="next__label">${SITE_LABEL}</span></footer>
   </section>`;
 }
 
