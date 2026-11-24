@@ -3,7 +3,7 @@
 //   bun run remote pair              cable in: read the tablet's address and pairing key over adb, save them
 //   bun run remote ip [address]      the tablet moved network: read the address again (cable) or set it
 //   bun run remote status [--json]   what the tablet shows, who is on, the clock, the running order
-//   bun run remote open              the host page (the phone controls) in this Mac's browser
+//   bun run remote open [browser]    the host page (the phone controls) in a browser on this Mac, e.g. open brave
 //   bun run remote start [act]       start the next act, or the one named (name, @handle, position, id)
 //   bun run remote timer             plain timer, no act
 //   bun run remote end               end the set (host card)
@@ -158,8 +158,13 @@ const url = base(cfg);
 
 if (verb === "open") {
   // The key rides in the fragment, which the browser never sends; the host page stores it and strips it from the address bar.
-  Bun.spawnSync(["open", `${url}/#k=${cfg.key}`]);
-  console.log(`Opened the host page at ${url} in the browser.`);
+  // Each browser keeps its own pairing, so pairing one does not pair another.
+  const apps: Record<string, string> = { brave: "Brave Browser", chrome: "Google Chrome", safari: "Safari", firefox: "Firefox" };
+  const name = args[1]?.toLowerCase();
+  if (name && !apps[name]) fail(`Browser must be one of: ${Object.keys(apps).join(", ")}.`);
+  const r = Bun.spawnSync(name ? ["open", "-a", apps[name], `${url}/#k=${cfg.key}`] : ["open", `${url}/#k=${cfg.key}`]);
+  if (r.exitCode !== 0) fail(`Could not open ${name ? apps[name] : "the default browser"}.`);
+  console.log(`Opened the host page at ${url} in ${name ? apps[name] : "the default browser"}, paired.`);
   process.exit(0);
 }
 
