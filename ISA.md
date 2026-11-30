@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 49/52
-iteration: 3
+progress: 59/63
+iteration: 4
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-19T19:02:00+01:00
+updated: 2026-11-30T17:25:00+01:00
 ---
 
 ## Problem
@@ -41,6 +41,8 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 "this tablet would be mounted opposite the comedian across the room (e.g. ~ 6 meters away) and show them how much time they have used (so it counts up from zero)", driven by "a web app served over HTTP to allow the host of the show to do things like load the lineup, configure the default time of a comedians set, overide time values in the lineup, reset the clock for the next comedian, set the screen for the beginning, middle (break) or end of the show". Done means: an Android app on the Tab A11+ shows the display, serves the host page over WiFi, and a full show (lineup load, start, one minute flash, red overtime, host link, break, end, basic timer) runs from a phone with no internet.
 
 Second goal, 2026-11-18, Harry after the first show: "it was still loosing connectivity - the wifi connection got put on standby I think - what if we have some kind of websocket or similar between the app on the tablet and the web app on the phone to keep the wifi connection alive? Then another thing would be making it possible to use the app _without_ the phone e.g. the gear icon for settings (the "Host Remote" can be accessed from here as well as loading the lineup and configuring it) and perhaps some kind of "local control" mode which, which enabled, allows the timer etc to be started from the tablet (this is on by default - we don't want the audience messing with it). Then for the "Pre-show" it could be great to show the flyer for the show, basic info like when it starts, the title (And perhaps tagline) for the show plus the inyourface logo and a QR code that takes people to https://inyourfacecomedy.ch/follow/ - in general we shouldn't reveal the names of the comedians _before_ the show begins - only right before the they go on stage (in case the host forgets the name). During a break (if there is one) we can alternate between the flyer (with text showing "break" on top of something) plus comedians seen in the first half - don't fade them out though ... something like "Who you saw" and show one comedian at a time with their face, name, instagram handle and a QR code to follow them on Instagram (takes people to their profile) - it should be possible to swipe between these screens and allow enough time for people to scan them. Same at the end of the show but here in addition to the calendar list of upcoming shows we show the next 3 shows as individual screens with the flyer and a QR code to to visit that page on https://inyourfacecomedy.ch (Find out more) and the comedians that appeared in the second half, one comedian per screen. There should be a Thank You. Also we should put the host with face, name, instagram (+ QR) in various places in the pre-show, break and after the show. Perhaps also if someone just taps the screen, it pauses for 30 seconds between rotation between screens."
+
+Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the Stage Timer. The code is already written and tested on a local branch. Your job is to check it, merge it, and get v1.4.0 onto the tablet." The Lineup Maker link now carries minutes on each name (`first=alejandra:7`), host spot minutes (`open=13,12`) and `shape=double`; the contract is the site repo's `docs/show-promo-links.md`, "Set times".
 
 ## Claims
 
@@ -89,6 +91,17 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - [x] C42: A state document saved by v1.1.1 still loads (missing fields get defaults).
 - [x] C43: v1.2.0 is installed on the tablet, its saved state survives, and the new slides and the drawer render there (after: C34, C37).
 - [ ] C44: After the tablet restarts, the app is on screen without anyone touching it. [DEFERRED-VERIFY: one restart of the tablet, then a screencap]
+- [x] C45: A Lineup Maker link with minutes on the names loads each act with those minutes (guests included, `guest:007` stays a name); a name without minutes, a link without any, or `times=0` gives the role defaults as in v1.3.1.
+- [x] C46: `open=13,12` lands in the state as the host spot minutes of half 1 and half 2; either side may be blank.
+- [x] C47: `shape=double` with no host and one act each side loads four slots: X opens, Y long set, break, Y opens, X long set.
+- [x] C48: When the host opens a half with the Host button and the link gave that spot a time, the tablet's host card shows the target, turns yellow in the last minute and red when over, and the phone page shows the same clock against its target (after: C46).
+- [x] C49: A host card that follows a set never carries a target: not after END SET, and not when Host is tapped during a set or on a card that followed a set.
+- [x] C50: A state document saved by v1.3.1 (no `hostSpots`, no `hostOpening`) still loads.
+- [x] C51: "Apply to acts still to come" offers an Undo, and the laptop remote names the slot ids when a name is in the lineup twice.
+- [x] C52: `bun test` passes on the merged `main` and a type check of `src/core` and `test` is clean.
+- [ ] C53: v1.4.0 is installed on the tablet and its saved state survives (after: C52). [DEFERRED-VERIFY: Harry's word to deploy, then versionName, state before and after, a screencap]
+- [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
+- [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
 - [x] A6: Anti: nothing new makes the set clock smaller or adds a moving element to the set screen.
 - [x] Antecedent: every QR slide stays at least 12 s and the code is at least a quarter of the screen height, so a phone at the bar can scan it.
@@ -141,6 +154,11 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - 2026-11-18 Read "this is on by default" as: local control is OFF by default (the reason given is the audience). The gear needs a one second hold. No PIN.
 - 2026-11-18 "Flyer" is the show's square or portrait image (`thumbnail` in the post), else its wide image. Acts "seen since the break" are tracked by remembering who was done when the break screen came up, not by the lineup's halves, so a show without an interval in its link still works.
 - 2026-11-18 The tablet's settings drawer embeds the host page instead of a second setup UI: one set of controls to keep right.
+
+- 2026-11-30 Set times (v1.4.0): branch `lineup-set-times` read, merged into main by fast forward (154f369, dee365d), fixes in 411bfd6. No second look by Max: local merge, nothing pushed or installed, and this session is itself the second look at another session's branch.
+- 2026-11-30 Fixed now: the Host button started the second half's target when tapped after (or during) the last set of the first half. It is an opening spot only from pre-show, break, end or idle. Cost, accepted: a show that never uses the Break screen gets no target for the second host spot.
+- 2026-11-30 Fixed now: "Apply to acts still to come" wipes link minutes, so it has an Undo. The remote already refused a name that is in the lineup twice; its answer now names the slot ids.
+- 2026-11-30 Left as is, for Harry to overrule: the host target runs only when Host is tapped (the tablet cannot know when the host walks on; pre-show straight to START gives no host clock); host spot minutes cannot be edited or seen on the host page before the card is up (the link is the source, loading it again starts the show over); `omar:-3` loads as an unknown name and is reported as such (the site never writes it).
 
 ## Verification
 
@@ -196,4 +214,9 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 - 2026-11-18 16:03 Harry: "add the tagline to comedians.json on the site". Site commit ce6838ea pushed on that word (one file, `pages/comedians.json`); site health check 166/166; live JSON carries `tagline` on all 14 shows, 3 non-empty. The tablet's refresh after the install kept 3 taglines and 14 flyers.
 - 2026-11-19 18:56 Harry: "I quit the app and it's gone". Not gone: `pm list packages` showed v1.2.2 installed; an adb install puts no icon on the home screen, only in the app list. Launched it for him.
 - 2026-11-19 18:57 Harry: "make it start by itself when the tablet powers on". v1.3.0 (ce26613): `BootReceiver` on BOOT_COMPLETED opens MainActivity; Android allows that from the background only with "Appear on top" (SYSTEM_ALERT_WINDOW), granted over adb. Chosen over making the app the Home launcher: no change to how the tablet is used. Installed on his word, "Install now, no restart" (Comedy Brew at 19:30). Read back: versionName 1.3.0, appop allow, receiver registered for BOOT_COMPLETED, state v 310 (Comedy Brew, 8 acts) before and after, lock held. C44 itself is NOT proven: it needs a restart. Unknown until then: whether a lock screen PIN delays it until the first unlock, and whether Samsung holds the boot signal back.
-
+- v1.4.0 set times, 2026-11-30 (main 411bfd6). `bun test`: 63 pass, 0 fail (test/settimes.test.ts covers C45, C46, C47, C49, C50; test/remote.test.ts the double bill answer in C51). C52: `tsc --noEmit --strict` over src/core, src, test and tools exit 0, and the same tsc reports TS2322 on a file with a planted error.
+- C45 to C47: real Chrome against the dev shell, host page in a 390 px frame (375 of 375, no sideways scroll), the handoff's example link typed into Setup and loaded: Alejandra 7, Ali 5, Bob Smith 5, Adonis 10, Ahmet Bilge 15, hostSpots 13 and 12, host Harry Fücks. Same names without minutes: 5, 5, 5, 5 and headliner 15, no hostSpots. `times=0`: 5 each. `shape=double&first=adonis:30&second=ahmet-bilge:25&open=10,8`: Ahmet Bilge 10, Adonis 30, Adonis 8, Ahmet Bilge 25, four ids, no host.
+- C48: real Chrome, display in a 1280x800 frame, link with `open=1.5,12`, Host tapped from pre-show (screens read): at 0:04 cream digits, "1:30 MIN" top right, phone "0:04 / 1:30 min"; at 0:40 yellow digits, phone status yellow (phase warn both); at 1:40 red screen, "+0:10 OVER", phone status red (phase over both). After the break, Host: "12 MIN", phone "0:01 / 12 min".
+- C49: same session: after END SET the card is the plain grey count, no target; Host tapped during the last set of half 1 and again on that card: hostOpening false, no target, next act Adonis; Break then Host: target 12.
+- C51: "Apply to acts still to come" turned 7, 5, 5, 10, 15 into 5 each and showed "Undo: Apply defaults"; the undo brought 7, 5, 5, 10, 15 back. No console errors.
+- A7, A8: no push; adb used for `adb devices` only (tablet listed); `.timer-remote.json` not read. C53 waits on Harry's word.
