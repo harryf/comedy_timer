@@ -171,10 +171,10 @@ describe("host spots (@1, @2)", () => {
     expect(hostTimer(again)).toEqual({ startedAt: T0 + 5 * MIN, limitSec: 600 });
   });
 
-  test("picking a later act as next is not the opening spot", () => {
+  test("picking a later act as next keeps the opening spot (the opener dropped out)", () => {
     let s = run(load(TIMED), [{ type: "screen", screen: "link" }]);
     s = run(s, [{ type: "setNext", id: s.slots[1].id }]);
-    expect(hostTimer(s)).toBeNull();
+    expect(hostTimer(s)!.limitSec).toBe(720);
   });
 
   test("with no open= nothing changes; a flat show uses its first number only", () => {

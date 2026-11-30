@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 60/63
+progress: 65/68
 iteration: 4
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-30T17:22:00+01:00
+updated: 2026-11-30T17:45:00+01:00
 ---
 
 ## Problem
@@ -100,6 +100,11 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - [x] C51: "Apply to acts still to come" offers an Undo, and the laptop remote names the slot ids when a name is in the lineup twice.
 - [x] C52: `bun test` passes on the merged `main` and a type check of `src/core` and `test` is clean.
 - [x] C53: v1.4.0 is installed on the tablet and its saved state survives (after: C52).
+- [x] C54: The host spot target survives an opener who is skipped by picking the next name.
+- [x] C55: The phone's Host button shows the host spot minutes whenever a tap on it would start that target.
+- [x] C56: An act added while the show runs goes into the half now running, before its closer (after a closer who is on or done); before the show an added act goes to the end.
+- [x] C57: A set of 20 minutes or more turns yellow with five minutes left; a shorter set keeps the last minute.
+- [x] C58: With no host in the lineup (double bill) the card between sets shows the show name, not "Your host: Host".
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -159,6 +164,7 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - 2026-11-30 Fixed now: the Host button started the second half's target when tapped after (or during) the last set of the first half. It is an opening spot only from pre-show, break, end or idle. Cost, accepted: a show that never uses the Break screen gets no target for the second host spot.
 - 2026-11-30 Fixed now: "Apply to acts still to come" wipes link minutes, so it has an Undo. The remote already refused a name that is in the lineup twice; its answer now names the slot ids.
 - 2026-11-30 Left as is, for Harry to overrule: the host target runs only when Host is tapped (the tablet cannot know when the host walks on; pre-show straight to START gives no host clock); host spot minutes cannot be edited or seen on the host page before the card is up (the link is the source, loading it again starts the show over); `omar:-3` loads as an unknown name and is reported as such (the site never writes it).
+- 2026-11-30 17:33 Harry on the four shapes report: "you're a little bit over thinking this but let's implement what changes make sense right now ... iteration based on doing shows itself". Built the five small ones (C54 to C58, v1.4.1). Not built, waiting for show feedback: a host step on the big button, a show clock from `start`, `end`, `brk`, slides that leave out acts who never went on (his 18 Nov rule stands), the double bill break slides.
 
 ## Verification
 
@@ -221,3 +227,4 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - C51: "Apply to acts still to come" turned 7, 5, 5, 10, 15 into 5 each and showed "Undo: Apply defaults"; the undo brought 7, 5, 5, 10, 15 back. No console errors.
 - A7, A8: no push; adb used for `adb devices` only (tablet listed); `.timer-remote.json` not read. C53 waits on Harry's word.
 - C53: 2026-11-30 17:20 on Harry's "deploy and push" (no show on; the tablet's state was last written 28 Nov 22:10). `bun run deploy` exit 0, `adb install` Success; versionName 1.3.1 before, 1.4.0 after (www built from ce42820). State before and after: v 530, end screen, The NERDY COMEDY Show, three acts done; the old document has no hostSpots and loads. Screencap read: the thank you slide, full screen. Appear on top: allow; multicast lock `stage-timer` held. Pushed 5083105..ce42820.
+- v1.4.1, 2026-11-30. `bun test`: 72 pass, 0 fail (test/shows.test.ts covers C54 to C57); type check exit 0. Real Chrome against the dev shell: C55 the Host button reads "Host 13 min" on pre-show and "Host" during a set; C56 "Walk In" added during the first set landed between Ali and Adonis in half 1; C58 a double bill link, first set ended: the card reads COMEDY BREW over a plain count. No console errors.

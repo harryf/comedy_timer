@@ -113,8 +113,8 @@ function cleanHostSpots(raw: unknown): HostSpots {
 }
 
 /**
- * The host's clock when they open a half: the host card was put up by hand, the next act is
- * the first of its half and nobody in that half has been on. Null between acts (the card that
+ * The host's clock when they open a half: the host card was put up by hand and nobody in the
+ * next act's half has been on (an opener who dropped out and was skipped changes nothing). Null between acts (the card that
  * follows a set, also the last set before the break) and when the link gave no host spot
  * time; the host card then shows its plain count as before.
  */
@@ -123,9 +123,15 @@ export function hostTimer(s: State): { startedAt: number; limitSec: number } | n
   const next = s.slots.find((x) => x.id === s.nextId);
   if (!next) return null;
   const half = s.slots.filter((x) => x.half === next.half);
-  if (half[0].id !== next.id || half.some((x) => x.done)) return null;
+  if (half.some((x) => x.done)) return null;
   const minutes = s.hostSpots[next.half];
   return minutes ? { startedAt: s.screenSince, limitSec: Math.round(minutes * 60) } : null;
+}
+
+/** Minutes of the host spot a tap on Host would start now, or null when the card would be a plain count. */
+export function hostSpotAhead(s: State): number | null {
+  const t = hostTimer(reduce(s, { type: "screen", screen: "link" }, 0));
+  return t ? t.limitSec / 60 : null;
 }
 
 /** The first act that has not been on yet, looking after `afterId` first, then from the top. */
@@ -266,7 +272,18 @@ export function reduce(prev: State, a: Action, now: number): State {
         half: lastHalf,
         done: false,
       };
-      s.slots.push(added);
+      // Once the show runs, a drop-in joins the half now running, before its closer (after a
+      // closer who is on or done). Before the show an added act goes to the end.
+      const here = slot(s.onStage) ?? slot(s.nextId);
+      if (here && (s.onStage || s.slots.some((x) => x.done))) {
+        const closer = s.slots.filter((x) => x.half === here.half).at(-1)!;
+        const past = closer.done || closer.id === s.onStage;
+        added.half = here.half;
+        s.slots.splice(s.slots.indexOf(closer) + (past ? 1 : 0), 0, added);
+        if (!past && s.nextId === closer.id) s.nextId = added.id;
+      } else {
+        s.slots.push(added);
+      }
       if (!slot(s.nextId)) s.nextId = firstOpen(s.slots, s.onStage);
       return s;
     }
@@ -345,10 +362,15 @@ export type Clock = {
   used: number;
 };
 
+const LONG_SET_SEC = 20 * 60;
+const LONG_WARN_SEC = 5 * 60;
+
 export function clock(timer: { startedAt: number; limitSec: number }, warnSec: number, now: number): Clock {
   const ms = Math.max(0, now - timer.startedAt);
   const elapsedSec = Math.floor(ms / 1000);
   const limitMs = timer.limitSec * 1000;
+  // A set of 20 minutes or more gets its sign with five minutes left: time to start the closer.
+  if (warnSec > 0 && timer.limitSec >= LONG_SET_SEC) warnSec = Math.max(warnSec, LONG_WARN_SEC);
   // No warning on a set too short to have a "last minute".
   const warnAt = warnSec > 0 && timer.limitSec > warnSec ? limitMs - warnSec * 1000 : -1;
   const phase: Phase = ms >= limitMs ? "over" : warnAt >= 0 && ms >= warnAt ? "warn" : "ok";

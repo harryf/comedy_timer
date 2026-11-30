@@ -1,7 +1,7 @@
 // The host's phone page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
 
-import { clock, hostTimer, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
+import { clock, hostSpotAhead, hostTimer, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith } from "./sync";
 import { at, esc, versionLine, type Version } from "./ui";
@@ -131,10 +131,12 @@ function liveView(s: State): string {
           .join("")}<span class="chips__unit">min</span></div>`
       : "";
 
+  // The host spot a tap on Host would start, so the host sees their minutes before walking on.
+  const ahead = hostSpotAhead(s);
   const scr = (id: Exclude<Screen, "set">, label: string) =>
     `<button class="btn btn--screen${s.screen === id ? " btn--on" : ""}" data-do="screen" data-v="${id}">${label}</button>`;
   const screens = `<h2>Tablet screen</h2><div class="row row--${hasLineup ? 4 : 4}">
-      ${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", "Host") : scr("idle", "Logo")}
+      ${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", ahead ? `Host<br><small>${minutesLabel(ahead)} min</small>` : "Host") : scr("idle", "Logo")}
     </div>`;
 
   let list = "";
@@ -247,7 +249,7 @@ function sheetView(s: State): string {
       <label class="field"><span>Name</span><input id="addname" list="people" autocomplete="off" required></label>
       <datalist id="people">${pack.comedians.map((c) => `<option value="${esc(c.name)}">`).join("")}</datalist>
       <label class="field"><span>Instagram</span><input id="addhandle" autocapitalize="off" placeholder="filled in for known comedians"></label>
-      <button class="btn btn--primary" type="submit">Add to the end</button>
+      <button class="btn btn--primary" type="submit">Add act</button>
       <button class="btn btn--ghost" type="button" data-do="closesheet!">Cancel</button>
     </form></div>`;
   }

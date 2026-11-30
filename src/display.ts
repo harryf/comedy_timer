@@ -120,11 +120,16 @@ function linkScreen(s: State): string {
   <section class="link${spot ? " link--timed" : ""}">
     <header class="link__head">
       <img class="link__logo" src="/logo.png" alt="">
-      <div>
+      ${
+        s.hosts.length
+          ? `<div>
         <div class="eyebrow">${s.hosts.length > 1 ? "Your hosts" : "Your host"}</div>
-        <div class="link__name">${esc(hostNames(s) || "Host")}</div>
+        <div class="link__name">${esc(hostNames(s))}</div>
         <div class="link__handle">${esc(hostHandles(s))}</div>
-      </div>
+      </div>`
+          : // No host (a double bill): the card between sets carries the show, not a "Host" nobody is.
+            `<div><div class="link__name">${esc(s.show.name || SITE_LABEL)}</div></div>`
+      }
       ${spot ? `<div class="set__limit link__limit"><b>${minutesLabel(spot.limitSec / 60)}</b><span>MIN</span><em id="over"></em></div>` : ""}
     </header>
     <div class="clockbox clockbox--link"><div class="clock clock--link" id="clock"></div></div>
