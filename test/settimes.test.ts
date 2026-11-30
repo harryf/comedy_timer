@@ -1,6 +1,6 @@
 // Set times from the Lineup Maker link: minutes on each name, host spots (open=) and shape=double.
 import { describe, expect, test } from "bun:test";
-import { HOST_CLOSE_MIN, initialState, normalize, reduce, type Action, type State } from "../src/core/state";
+import { initialState, normalize, reduce, type Action, type State } from "../src/core/state";
 import { parseLineupLink, type Pack } from "../src/core/lineup";
 import { slidesFor } from "../src/core/slides";
 
@@ -24,8 +24,8 @@ const T0 = 1_000_000;
 const load = (link: string, from: State = initialState()) => reduce(from, parseLineupLink(link, pack)!.action, T0);
 const run = (s: State, actions: Action[], at = T0) => actions.reduce((acc, a, i) => reduce(acc, a, at + i), s);
 const acts = (s: State) => s.slots.filter((x) => x.role !== "host");
-/** Minutes of the host spots that open the halves (the closing spot left out). */
-const opens = (s: State) => s.slots.filter((x) => x.role === "host").slice(0, -1).map((x) => x.minutes);
+/** Minutes of the host spots that open the halves. */
+const opens = (s: State) => s.slots.filter((x) => x.role === "host").map((x) => x.minutes);
 
 describe("minutes in the link", () => {
   test("each act's slot gets its minutes; keys match whatever their case", () => {
@@ -78,17 +78,17 @@ describe("minutes in the link", () => {
 });
 
 describe("host spots from open=", () => {
-  test("stand in the running order: one opens each half with its minutes, one closes the show", () => {
+  test("stand in the running order: one opens each half with its minutes", () => {
     const s = load(TIMED);
     expect(s.slots.map((x) => `${x.role === "host" ? "HOST" : x.slug} ${x.minutes} h${x.half}`)).toEqual([
-      "HOST 12 h1", "joana 5 h1", "nik 7 h1", "HOST 10 h2", "omar 10 h2", "woocash 20 h2", `HOST ${HOST_CLOSE_MIN} h2`,
+      "HOST 12 h1", "joana 5 h1", "nik 7 h1", "HOST 10 h2", "omar 10 h2", "woocash 20 h2",
     ]);
     expect(s.slots.find((x) => x.id === s.nextId)!.role).toBe("host");
   });
 
-  test("a flat show has an opening and a closing spot; its second number is not used", () => {
+  test("a flat show has one opening spot; its second number is not used", () => {
     const s = load("host=harryf.cks&lineup=joana:5,nik:5&open=8,6");
-    expect(s.slots.map((x) => `${x.role === "host" ? "HOST" : x.slug} ${x.minutes}`)).toEqual(["HOST 8", "joana 5", "nik 5", `HOST ${HOST_CLOSE_MIN}`]);
+    expect(s.slots.map((x) => `${x.role === "host" ? "HOST" : x.slug} ${x.minutes}`)).toEqual(["HOST 8", "joana 5", "nik 5"]);
   });
 
   test("a state saved by v1.4.1 (hostSpots, hostOpening, no host default) still loads", () => {

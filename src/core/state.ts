@@ -61,8 +61,6 @@ export type Action =
   | { type: "setDefaults"; defaults: Partial<Defaults>; apply?: boolean };
 
 export const DEFAULTS: Defaults = { spot: 5, headliner: 15, host: 10, basic: 5, warnSec: 60 };
-/** The host's goodbye at the end of the show. The link carries no time for it. */
-export const HOST_CLOSE_MIN = 2;
 
 export function initialState(): State {
   return {
@@ -131,14 +129,31 @@ export function bigStep(s: State): BigStep {
     return "end";
   }
   if (!s.slots.length) return "plain";
-  if (!next) return s.screen === "end" ? "over" : "finish";
+  // The break and the end come up by themselves when the last act of a half ends (afterEnd).
+  // They are on the button only when that set was ended another way, by a screen button.
+  if (!actsOpen(s)) return s.screen === "end" ? "over" : "finish";
   const breakDue =
-    next.half === 2 &&
+    next?.half === 2 &&
     s.screen !== "break" &&
     s.seenAtBreak.length === 0 &&
     s.slots.some((x) => x.half === 1 && x.done) &&
     !s.slots.some((x) => x.half === 2 && x.done);
   return breakDue ? "break" : "start";
+}
+
+/** Acts (not host spots) still to come, the one on stage left out. */
+const actsOpen = (s: State, half?: 1 | 2) => s.slots.some((x) => x.role !== "host" && !x.done && x.id !== s.onStage && (half === undefined || x.half === half));
+
+/**
+ * The screen that follows END SET now. The last act of the first half is followed by the break
+ * cards, the last act of the show by the end card, every other set by the host card.
+ */
+export function afterEnd(s: State): "link" | "break" | "end" | "idle" {
+  if (!s.slots.length) return "idle";
+  const cur = s.slots.find((x) => x.id === s.onStage);
+  if (!cur || cur.role === "host" || actsOpen(s, cur.half)) return "link";
+  if (!actsOpen(s)) return "end";
+  return cur.half === 1 && actsOpen(s, 2) ? "break" : "link";
 }
 
 /** The action behind the big button right now; null once the show is over. */
@@ -190,7 +205,8 @@ export function reduce(prev: State, a: Action, now: number): State {
         minutes: p.minutes !== undefined && p.minutes > 0 ? clampMin(p.minutes) : p.role === "headliner" ? s.defaults.headliner : s.defaults.spot,
         done: false,
       }));
-      // With a host, their spots stand in the running order: one opens each half, one closes the show.
+      // With a host, their spots stand in the running order: one opens each half. The end of the
+      // show is the end card, which comes up when the last act finishes; the goodbye is not timed.
       const spots = cleanHostSpots(a.hostSpots);
       const hostSlot = (half: 1 | 2, minutes: number): Slot => ({ id: `s${++s.seq}`, name: "Host", handle: "", minutes: clampMin(minutes), role: "host", half, done: false });
       s.slots = [];
@@ -199,7 +215,6 @@ export function reduce(prev: State, a: Action, now: number): State {
         if (inHalf.length && s.hosts.length) s.slots.push(hostSlot(half, spots[half] ?? s.defaults.host));
         s.slots.push(...inHalf);
       }
-      if (acts.length && s.hosts.length) s.slots.push(hostSlot(acts.at(-1)!.half, HOST_CLOSE_MIN));
       s.onStage = null;
       s.timer = null;
       s.seenAtBreak = [];
@@ -239,10 +254,11 @@ export function reduce(prev: State, a: Action, now: number): State {
     }
     case "endSet": {
       if (s.screen !== "set") return s;
-      const hadLineup = s.slots.length > 0;
+      const then = afterEnd(s);
       finishCurrent();
       if (!slot(s.nextId) || slot(s.nextId)!.done) s.nextId = firstOpen(s.slots);
-      go(hadLineup ? "link" : "idle");
+      if (then === "break") s.seenAtBreak = s.slots.filter((x) => x.done).map((x) => x.id);
+      go(then);
       return s;
     }
     case "restart": {

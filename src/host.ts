@@ -1,7 +1,7 @@
 // The host's phone page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
 
-import { bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
+import { afterEnd, bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith } from "./sync";
 import { at, esc, versionLine, type Version } from "./ui";
@@ -117,7 +117,7 @@ function liveView(s: State): string {
   const step = bigStep(s);
   const big =
     step === "end"
-      ? `<button class="big big--end" data-do="big"><b>${hasLineup ? "END SET" : "STOP"}</b><span>${hasLineup ? "back to host card" : "back to logo"}</span></button>`
+      ? `<button class="big big--end" data-do="big"><b>${hasLineup ? "END SET" : "STOP"}</b><span>${{ link: "back to host card", break: "then the break screen", end: "then the end screen", idle: "back to logo" }[afterEnd(s)]}</span></button>`
       : step === "start"
         ? `<button class="big big--start" data-do="big"><b>START</b><span>${esc(label(s, next!))} · ${minutesLabel(next!.minutes)} min</span></button>`
         : step === "break"

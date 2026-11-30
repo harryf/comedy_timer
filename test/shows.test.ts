@@ -1,6 +1,6 @@
 // How a night runs since v1.5.0: host spots are rows in the running order, started and ended like sets.
 import { describe, expect, test } from "bun:test";
-import { bigStep, clock, hostSpotLabel, initialState, reduce, stepAction, type Action, type State } from "../src/core/state";
+import { afterEnd, bigStep, clock, hostSpotLabel, initialState, reduce, stepAction, type Action, type State } from "../src/core/state";
 import { parseLineupLink, type Pack } from "../src/core/lineup";
 import { slidesFor } from "../src/core/slides";
 
@@ -20,10 +20,10 @@ const on = (s: State) => s.slots.find((x) => x.id === s.onStage);
 const people = (s: State) => slidesFor(s, pack, T0).flatMap((x) => (x.kind === "person" ? [`${x.role}:${x.person.name}`] : []));
 
 describe("host spots in the running order", () => {
-  test("a whole night: host opens, acts, break, host, acts, host closes", () => {
+  test("a whole night: host opens, acts, the break by itself, host, acts, the end by itself", () => {
     let s = load(BREW);
-    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 B22 HOST2");
-    expect(s.slots.filter((x) => x.role === "host").map((x) => hostSpotLabel(s, x))).toEqual(["Host opens", "Host, second half", "Host closes"]);
+    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 B22");
+    expect(s.slots.filter((x) => x.role === "host").map((x) => hostSpotLabel(s, x))).toEqual(["Host opens", "Host, second half"]);
     s = run(s, [{ type: "start" }]);
     expect(on(s)!.role).toBe("host");
     expect(s.timer!.limitSec).toBe(780);
@@ -32,19 +32,26 @@ describe("host spots in the running order", () => {
     s = run(s, [{ type: "start" }]);
     expect(on(s)!.name).toBe("A1");
     expect(s.slots[0].done).toBe(true);
-    s = run(s, [{ type: "endSet" }, { type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
+    s = run(s, [{ type: "endSet" }]);
     expect(s.screen).toBe("link");
-    expect(hostSpotLabel(s, next(s)!)).toBe("Host, second half");
-    s = run(s, [{ type: "screen", screen: "break" }]);
+    s = run(s, [{ type: "start" }, { type: "endSet" }, { type: "start" }]);
+    expect(afterEnd(s)).toBe("break");
+    // The last comedian of the first half ends: the break cards come up by themselves.
+    s = run(s, [{ type: "endSet" }]);
+    expect(s.screen).toBe("break");
     expect(people(s)).toEqual(["act:A1", "act:A2", "act:A3", "host:HARRY"]);
+    expect(hostSpotLabel(s, next(s)!)).toBe("Host, second half");
     s = run(s, [{ type: "start" }]);
     expect(s.timer!.limitSec).toBe(720);
-    s = run(s, [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
-    expect(hostSpotLabel(s, next(s)!)).toBe("Host closes");
     s = run(s, [{ type: "start" }, { type: "endSet" }]);
-    expect(s.nextId).toBeNull();
-    s = run(s, [{ type: "screen", screen: "end" }]);
+    expect(s.screen).toBe("link");
+    s = run(s, [{ type: "start" }]);
+    expect(afterEnd(s)).toBe("end");
+    // The last comedian of the show ends: the end card comes up by itself.
+    s = run(s, [{ type: "endSet" }]);
+    expect(s.screen).toBe("end");
     expect(people(s)).toEqual(["act:B1", "act:B2", "host:HARRY"]);
+    expect(s.nextId).toBeNull();
   });
 
   test("a host spot is retimed, removed and reset like any row; Apply defaults leaves it alone", () => {
@@ -56,7 +63,7 @@ describe("host spots in the running order", () => {
     s = run(s, [{ type: "start" }, { type: "resetShow" }]);
     expect(s.slots[0]).toMatchObject({ role: "host", minutes: 9, done: false });
     s = run(s, [{ type: "removeSlot", id: open.id }]);
-    expect(order(s)).toBe("A11 A21 A31 HOST2 B12 B22 HOST2");
+    expect(order(s)).toBe("A11 A21 A31 HOST2 B12 B22");
     expect(next(s)!.name).toBe("A1");
   });
 
@@ -79,43 +86,73 @@ describe("one button runs the night", () => {
     return { did, s };
   };
 
-  test("two halves with a host: host, acts, break, host, acts, host closes, end", () => {
+  test("two halves with a host: START and END SET only; break and end come by themselves", () => {
     const { did, s } = press(load(BREW));
-    expect(did).toEqual([
-      "start HOST", "start A1", "end", "start A2", "end", "start A3", "end",
-      "break",
-      "start HOST", "start B1", "end", "start B2", "end", "start HOST",
-      "finish",
-    ]);
+    expect(did).toEqual(["start HOST", "start A1", "end", "start A2", "end", "start A3", "end", "start HOST", "start B1", "end", "start B2", "end"]);
     expect(s.screen).toBe("end");
-    expect(s.slots.every((x) => x.done)).toBe(true);
     // Over: a stray press does nothing. Reset show starts the button again.
     expect(bigStep(s)).toBe("over");
     expect(stepAction(s)).toBeNull();
     expect(bigStep(run(s, [{ type: "resetShow" }]))).toBe("start");
   });
 
-  test("straight through: no break step", () => {
-    expect(press(load("host=harry&lineup=a1:8,a2:8&open=8")).did).toEqual(["start HOST", "start A1", "end", "start A2", "end", "start HOST", "finish"]);
+  test("the screen after each END SET: host card between acts, break after the first half, end after the last act", () => {
+    let s = load(BREW);
+    const screens: string[] = [];
+    for (let i = 0; i < 30 && stepAction(s); i++) {
+      const ending = bigStep(s) === "end";
+      s = reduce(s, stepAction(s)!, T0 + i);
+      if (ending) screens.push(s.screen);
+    }
+    expect(screens).toEqual(["link", "link", "break", "link", "end"]);
   });
 
-  test("double bill, no host: the break and the end are still on the button", () => {
-    const { did, s } = press(load("shape=double&first=a1:30&second=b1:25&open=10,8"));
-    expect(did).toEqual(["start B1", "end", "start A1", "end", "break", "start A1", "end", "start B1", "end", "finish"]);
+  test("straight through: no break, the end by itself", () => {
+    const { did, s } = press(load("host=harry&lineup=a1:8,a2:8&open=8"));
+    expect(did).toEqual(["start HOST", "start A1", "end", "start A2", "end"]);
     expect(s.screen).toBe("end");
   });
 
-  test("the break is offered once: back from the break by hand, the button is START", () => {
+  test("double bill, no host: break after the two first half sets, end after the last", () => {
+    let s = load("shape=double&first=a1:30&second=b1:25&open=10,8");
+    s = run(s, [{ type: "start" }, { type: "endSet" }]);
+    expect(s.screen).toBe("link");
+    s = run(s, [{ type: "start" }, { type: "endSet" }]);
+    expect(s.screen).toBe("break");
+    s = run(s, [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
+    expect(s.screen).toBe("end");
+  });
+
+  test("an act left in the first half who never went on: no break by itself, the button offers BREAK", () => {
     let s = load(BREW);
-    s = run(s, [{ type: "start", id: s.slots[3].id }, { type: "endSet" }]);
+    s = run(s, [{ type: "start", id: s.slots[1].id }, { type: "endSet" }, { type: "start", id: s.slots[3].id }, { type: "endSet" }]);
+    expect(s.screen).toBe("link"); // A2 is still in the list
+    expect(bigStep(s)).toBe("break");
+    // Removed before the last set ends, the break comes by itself.
+    let r = load(BREW);
+    r = run(r, [{ type: "removeSlot", id: r.slots[2].id }, { type: "start", id: r.slots[1].id }, { type: "endSet" }, { type: "start", id: r.slots[3].id }, { type: "endSet" }]);
+    expect(r.screen).toBe("break");
+  });
+
+  test("off script: a set ended with the Host button still gets BREAK and END SHOW on the big button", () => {
+    let s = load(BREW);
+    for (const id of [1, 2, 3].map((i) => s.slots[i].id)) s = run(s, [{ type: "start", id }, { type: "screen", screen: "link" }]);
     expect(bigStep(s)).toBe("break");
     s = run(s, [{ type: "screen", screen: "break" }]);
     expect(bigStep(s)).toBe("start");
-    s = run(s, [{ type: "screen", screen: "link" }]);
-    expect(bigStep(s)).toBe("start");
-    // Reset show brings the break back.
-    s = run(s, [{ type: "resetShow" }, { type: "start", id: s.slots[3].id }, { type: "endSet" }]);
-    expect(bigStep(s)).toBe("break");
+    for (const id of [5, 6].map((i) => s.slots[i].id)) s = run(s, [{ type: "start", id }, { type: "screen", screen: "link" }]);
+    expect(bigStep(s)).toBe("finish");
+    expect(bigStep(run(s, [{ type: "screen", screen: "end" }]))).toBe("over");
+  });
+
+  test("a lineup loaded before v1.5.2 still has a Host closes row: the end card comes all the same and the button rests", () => {
+    let s = load(BREW);
+    s = { ...s, slots: [...s.slots, { id: "old", name: "Host", handle: "", minutes: 2, role: "host", half: 2, done: false }] };
+    for (const id of [5, 6].map((i) => s.slots[i].id)) s = run(s, [{ type: "start", id }, { type: "endSet" }]);
+    expect(s.screen).toBe("link"); // first half acts are still open
+    for (const id of [1, 2, 3].map((i) => s.slots[i].id)) s = run(s, [{ type: "start", id }, { type: "endSet" }]);
+    expect(s.screen).toBe("end");
+    expect(bigStep(s)).toBe("over");
   });
 
   test("no lineup: the plain timer", () => {
@@ -128,13 +165,13 @@ describe("one button runs the night", () => {
 describe("a drop-in", () => {
   test("before the show starts an added act goes to the end, ahead of the host's closing spot", () => {
     const s = run(load(BREW), [{ type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 B22 Walk In2 HOST2");
+    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 B22 Walk In2");
     expect(next(s)!.role).toBe("host");
   });
 
   test("during the host's opening spot, goes into the first half before its last act", () => {
     const s = run(load(BREW), [{ type: "start" }, { type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("HOST1 A11 A21 Walk In1 A31 HOST2 B12 B22 HOST2");
+    expect(order(s)).toBe("HOST1 A11 A21 Walk In1 A31 HOST2 B12 B22");
     expect(s.slots[3].minutes).toBe(5);
     expect(next(s)!.name).toBe("A1");
   });
@@ -144,20 +181,20 @@ describe("a drop-in", () => {
     s = run(s, [{ type: "start", id: s.slots[1].id }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
     expect(next(s)!.name).toBe("A3");
     s = run(s, [{ type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("HOST1 A11 A21 Walk In1 A31 HOST2 B12 B22 HOST2");
+    expect(order(s)).toBe("HOST1 A11 A21 Walk In1 A31 HOST2 B12 B22");
     expect(next(s)!.name).toBe("Walk In");
   });
 
   test("added while the last act of the half is on stage: goes after them, same half, and is next", () => {
     let s = load(BREW);
     s = run(s, [{ type: "start", id: s.slots[1].id }, { type: "start", id: s.slots[3].id }, { type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("HOST1 A11 A21 A31 Walk In1 HOST2 B12 B22 HOST2");
+    expect(order(s)).toBe("HOST1 A11 A21 A31 Walk In1 HOST2 B12 B22");
   });
 
   test("added in the second half: before the last act of the show", () => {
     let s = load(BREW);
     s = run(s, [{ type: "start", id: s.slots[5].id }, { type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 Walk In2 B22 HOST2");
+    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 Walk In2 B22");
   });
 });
 
