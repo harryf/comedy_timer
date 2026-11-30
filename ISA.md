@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 59/63
+progress: 60/63
 iteration: 4
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-30T17:25:00+01:00
+updated: 2026-11-30T17:22:00+01:00
 ---
 
 ## Problem
@@ -99,7 +99,7 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - [x] C50: A state document saved by v1.3.1 (no `hostSpots`, no `hostOpening`) still loads.
 - [x] C51: "Apply to acts still to come" offers an Undo, and the laptop remote names the slot ids when a name is in the lineup twice.
 - [x] C52: `bun test` passes on the merged `main` and a type check of `src/core` and `test` is clean.
-- [ ] C53: v1.4.0 is installed on the tablet and its saved state survives (after: C52). [DEFERRED-VERIFY: Harry's word to deploy, then versionName, state before and after, a screencap]
+- [x] C53: v1.4.0 is installed on the tablet and its saved state survives (after: C52).
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -220,3 +220,4 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - C49: same session: after END SET the card is the plain grey count, no target; Host tapped during the last set of half 1 and again on that card: hostOpening false, no target, next act Adonis; Break then Host: target 12.
 - C51: "Apply to acts still to come" turned 7, 5, 5, 10, 15 into 5 each and showed "Undo: Apply defaults"; the undo brought 7, 5, 5, 10, 15 back. No console errors.
 - A7, A8: no push; adb used for `adb devices` only (tablet listed); `.timer-remote.json` not read. C53 waits on Harry's word.
+- C53: 2026-11-30 17:20 on Harry's "deploy and push" (no show on; the tablet's state was last written 28 Nov 22:10). `bun run deploy` exit 0, `adb install` Success; versionName 1.3.1 before, 1.4.0 after (www built from ce42820). State before and after: v 530, end screen, The NERDY COMEDY Show, three acts done; the old document has no hostSpots and loads. Screencap read: the thank you slide, full screen. Appear on top: allow; multicast lock `stage-timer` held. Pushed 5083105..ce42820.
