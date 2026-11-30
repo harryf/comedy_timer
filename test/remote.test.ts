@@ -40,6 +40,16 @@ describe("remote: finding an act", () => {
   });
 });
 
+describe("remote: the same person in two slots (double bill)", () => {
+  test("a name that is in the lineup twice is refused and the answer names the slot ids", () => {
+    const s = reduce(initialState(), parseLineupLink("shape=double&first=joana:30&second=woocash:25&open=10,8", pack)!.action, T0);
+    const found = findSlot(s, "joana");
+    expect("error" in found && found.error).toContain(s.slots[1].id);
+    expect("error" in found && found.error).toContain(s.slots[2].id);
+    expect(findSlot(s, s.slots[2].id)).toEqual({ slot: s.slots[2] });
+  });
+});
+
 describe("remote: commands to actions", () => {
   const s = loaded();
   test("start, end, restart, screens", () => {

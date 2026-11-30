@@ -71,7 +71,7 @@ const UNDOABLE: Partial<Record<Action["type"], string>> = {
   loadLineup: "Load lineup",
 };
 
-async function act(action: Action) {
+async function act(action: Action, label = UNDOABLE[action.type]) {
   const before = await sync.dispatch(action);
   if (!before) {
     denied = !sync.online ? denied : true;
@@ -79,7 +79,6 @@ async function act(action: Action) {
     return;
   }
   denied = false;
-  const label = UNDOABLE[action.type];
   if (label) undo = { label, state: before, until: Date.now() + 10_000 };
   render();
 }
@@ -452,7 +451,8 @@ root.addEventListener("click", (ev) => {
       return;
     }
     case "applydefaults":
-      return void act({ type: "setDefaults", defaults: {}, apply: true });
+      // This overwrites the minutes a lineup link brought, so it can be undone.
+      return void act({ type: "setDefaults", defaults: {}, apply: true }, "Apply defaults");
     case "reset":
       if (confirmReset > Date.now()) {
         confirmReset = 0;

@@ -214,8 +214,12 @@ export function reduce(prev: State, a: Action, now: number): State {
       if (s.screen === "set") finishCurrent();
       if (!slot(s.nextId) || slot(s.nextId)!.done) s.nextId = firstOpen(s.slots);
       if (a.screen === "break") s.seenAtBreak = s.slots.filter((x) => x.done).map((x) => x.id);
+      // The Host button opens a half only from pre-show, break, end or idle. Tapped during a set,
+      // or on a card that followed a set, it is the host between acts: no target. Tapped again on
+      // an opening card it starts that target again.
+      const opening = a.screen === "link" && (prev.screen === "link" ? prev.hostOpening : prev.screen !== "set");
       go(a.screen);
-      s.hostOpening = a.screen === "link";
+      s.hostOpening = opening;
       return s;
     }
     case "setNext": {

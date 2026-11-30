@@ -25,7 +25,8 @@ export function findSlot(s: State, query: string): Found {
   const partial = s.slots.filter((x) => x.name.toLowerCase().includes(q) || x.handle.toLowerCase().includes(q));
   if (partial.length === 1) return { slot: partial[0] };
   if (partial.length === 0) return { error: `No act matches "${query}".` };
-  return { error: `"${query}" matches ${partial.map((x) => x.name).join(", ")}. Be more specific.` };
+  // The same person can be in two slots (double bill): the ids tell them apart.
+  return { error: `"${query}" matches ${partial.map((x) => `${x.name} (${x.id})`).join(", ")}. Be more specific or give the id.` };
 }
 
 /** "30", "-30", "+1:30", "-1:00" as seconds; null when it is not a time. */

@@ -155,6 +155,22 @@ describe("host spots (@1, @2)", () => {
     expect(hostTimer(s)).toBeNull();
   });
 
+  test("Host tapped during a set, or on a card that followed a set, is not an opening spot", () => {
+    // The last set of half 1 is running and Host is tapped in place of END SET.
+    let s = run(load(TIMED), [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "screen", screen: "link" }]);
+    expect(s.slots.find((x) => x.id === s.nextId)!.slug).toBe("omar");
+    expect(hostTimer(s)).toBeNull();
+    // END SET, then Host tapped again before the break.
+    s = run(load(TIMED), [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }, { type: "screen", screen: "link" }]);
+    expect(hostTimer(s)).toBeNull();
+    // After the break the Host button is the opening spot.
+    s = run(s, [{ type: "screen", screen: "break" }, { type: "screen", screen: "link" }]);
+    expect(hostTimer(s)!.limitSec).toBe(600);
+    // Tapping Host again while opening starts the target clock again; it stays a target.
+    const again = reduce(s, { type: "screen", screen: "link" }, T0 + 5 * MIN);
+    expect(hostTimer(again)).toEqual({ startedAt: T0 + 5 * MIN, limitSec: 600 });
+  });
+
   test("picking a later act as next is not the opening spot", () => {
     let s = run(load(TIMED), [{ type: "screen", screen: "link" }]);
     s = run(s, [{ type: "setNext", id: s.slots[1].id }]);
