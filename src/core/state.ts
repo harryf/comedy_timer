@@ -114,6 +114,51 @@ export function hostSpotLabel(s: State, x: Slot): string {
   return x.half === 2 ? "Host, second half" : "Host opens";
 }
 
+/**
+ * What the one big button does next, so a whole night is the same button pressed again and again:
+ * start (the next row; while a host spot runs this also ends it), end (the running set), break
+ * (the interval screen, once, when the first half is done and the second has not begun), finish
+ * (the end screen, when nothing is left), over (the show has ended: the button does nothing, so a
+ * stray press cannot take the thank you screen away), plain (the plain timer: no lineup).
+ */
+export type BigStep = "start" | "end" | "break" | "finish" | "over" | "plain";
+
+export function bigStep(s: State): BigStep {
+  const cur = s.slots.find((x) => x.id === s.onStage);
+  const next = s.slots.find((x) => x.id === s.nextId);
+  if (s.screen === "set" && s.timer) {
+    if (cur?.role === "host") return next ? "start" : "finish";
+    return "end";
+  }
+  if (!s.slots.length) return "plain";
+  if (!next) return s.screen === "end" ? "over" : "finish";
+  const breakDue =
+    next.half === 2 &&
+    s.screen !== "break" &&
+    s.seenAtBreak.length === 0 &&
+    s.slots.some((x) => x.half === 1 && x.done) &&
+    !s.slots.some((x) => x.half === 2 && x.done);
+  return breakDue ? "break" : "start";
+}
+
+/** The action behind the big button right now; null once the show is over. */
+export function stepAction(s: State): Action | null {
+  switch (bigStep(s)) {
+    case "start":
+      return { type: "start" };
+    case "end":
+      return { type: "endSet" };
+    case "break":
+      return { type: "screen", screen: "break" };
+    case "finish":
+      return { type: "screen", screen: "end" };
+    case "over":
+      return null;
+    case "plain":
+      return { type: "start", id: null };
+  }
+}
+
 /** The first act that has not been on yet, looking after `afterId` first, then from the top. */
 export function firstOpen(slots: Slot[], afterId?: string | null): string | null {
   const from = afterId ? slots.findIndex((s) => s.id === afterId) + 1 : 0;

@@ -1,6 +1,6 @@
 // How a night runs since v1.5.0: host spots are rows in the running order, started and ended like sets.
 import { describe, expect, test } from "bun:test";
-import { clock, hostSpotLabel, initialState, reduce, type Action, type State } from "../src/core/state";
+import { bigStep, clock, hostSpotLabel, initialState, reduce, stepAction, type Action, type State } from "../src/core/state";
 import { parseLineupLink, type Pack } from "../src/core/lineup";
 import { slidesFor } from "../src/core/slides";
 
@@ -64,6 +64,64 @@ describe("host spots in the running order", () => {
     expect(order(load("first=a1&second=b1"))).toBe("A11 B12");
     const s = run(initialState(), [{ type: "addSlot", name: "X", handle: "" }, { type: "addSlot", name: "Y", handle: "" }]);
     expect(s.slots.map((x) => x.name)).toEqual(["X", "Y"]);
+  });
+});
+
+describe("one button runs the night", () => {
+  /** Press the big button until the show is over; the list of what it did. */
+  const press = (s: State) => {
+    const did: string[] = [];
+    for (let i = 0; i < 40 && stepAction(s); i++) {
+      const step = bigStep(s);
+      did.push(step === "start" ? `start ${next(s)!.role === "host" ? "HOST" : next(s)!.name}` : step);
+      s = reduce(s, stepAction(s)!, T0 + i);
+    }
+    return { did, s };
+  };
+
+  test("two halves with a host: host, acts, break, host, acts, host closes, end", () => {
+    const { did, s } = press(load(BREW));
+    expect(did).toEqual([
+      "start HOST", "start A1", "end", "start A2", "end", "start A3", "end",
+      "break",
+      "start HOST", "start B1", "end", "start B2", "end", "start HOST",
+      "finish",
+    ]);
+    expect(s.screen).toBe("end");
+    expect(s.slots.every((x) => x.done)).toBe(true);
+    // Over: a stray press does nothing. Reset show starts the button again.
+    expect(bigStep(s)).toBe("over");
+    expect(stepAction(s)).toBeNull();
+    expect(bigStep(run(s, [{ type: "resetShow" }]))).toBe("start");
+  });
+
+  test("straight through: no break step", () => {
+    expect(press(load("host=harry&lineup=a1:8,a2:8&open=8")).did).toEqual(["start HOST", "start A1", "end", "start A2", "end", "start HOST", "finish"]);
+  });
+
+  test("double bill, no host: the break and the end are still on the button", () => {
+    const { did, s } = press(load("shape=double&first=a1:30&second=b1:25&open=10,8"));
+    expect(did).toEqual(["start B1", "end", "start A1", "end", "break", "start A1", "end", "start B1", "end", "finish"]);
+    expect(s.screen).toBe("end");
+  });
+
+  test("the break is offered once: back from the break by hand, the button is START", () => {
+    let s = load(BREW);
+    s = run(s, [{ type: "start", id: s.slots[3].id }, { type: "endSet" }]);
+    expect(bigStep(s)).toBe("break");
+    s = run(s, [{ type: "screen", screen: "break" }]);
+    expect(bigStep(s)).toBe("start");
+    s = run(s, [{ type: "screen", screen: "link" }]);
+    expect(bigStep(s)).toBe("start");
+    // Reset show brings the break back.
+    s = run(s, [{ type: "resetShow" }, { type: "start", id: s.slots[3].id }, { type: "endSet" }]);
+    expect(bigStep(s)).toBe("break");
+  });
+
+  test("no lineup: the plain timer", () => {
+    expect(bigStep(initialState())).toBe("plain");
+    expect(stepAction(initialState())).toEqual({ type: "start", id: null });
+    expect(bigStep(run(initialState(), [{ type: "start", id: null }]))).toBe("end");
   });
 });
 

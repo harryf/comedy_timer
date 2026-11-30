@@ -3,7 +3,7 @@
 // in the corner opens the settings drawer; with local control on, a tap brings
 // up start, end set and screen buttons.
 
-import { clock, mmss, minutesLabel, type Action, type Person, type Screen, type State } from "./core/state";
+import { bigStep, clock, mmss, stepAction, minutesLabel, type Action, type Person, type Screen, type State } from "./core/state";
 import type { Pack, PackEvent, PackShow } from "./core/lineup";
 import { HOLD_MS, SLIDE_MS, slidesFor, type Slide } from "./core/slides";
 import { Sync } from "./sync";
@@ -243,12 +243,19 @@ function stripHtml(s: State): string {
   const running = s.screen === "set" && s.timer;
   const next = s.slots.find((x) => x.id === s.nextId) ?? null;
   const hasLineup = s.slots.length > 0;
-  const onNow = s.slots.find((x) => x.id === s.onStage);
+  // The same one button as on the phone: start, end set, break, end of show.
+  const step = bigStep(s);
   const named = (x: { role: string; name: string }) => (x.role === "host" ? "Host" : x.name);
-  // While the host is on, the button already offers the next act: starting them ends the host spot.
-  const big = running && !(onNow?.role === "host" && next)
-    ? `<button class="strip__big strip__big--end" data-do="end"><b>${hasLineup ? "END SET" : "STOP"}</b></button><button class="strip__btn" data-do="restart">Restart 0:00</button>`
-    : `<button class="strip__big" data-do="${next ? "start" : "start-plain"}"><b>START</b><span>${next ? `${esc(named(next))} · ${minutesLabel(next.minutes)} min` : `Timer · ${minutesLabel(s.defaults.basic)} min`}</span></button>`;
+  const big =
+    step === "end"
+      ? `<button class="strip__big strip__big--end" data-do="big"><b>${hasLineup ? "END SET" : "STOP"}</b></button><button class="strip__btn" data-do="restart">Restart 0:00</button>`
+      : step === "break"
+        ? `<button class="strip__big" data-do="big"><b>BREAK</b><span>interval screen</span></button>`
+        : step === "finish"
+          ? `<button class="strip__big" data-do="big"><b>END SHOW</b><span>thank you screen</span></button>`
+          : step === "over"
+            ? ""
+          : `<button class="strip__big" data-do="big"><b>START</b><span>${step === "start" && next ? `${esc(named(next))} · ${minutesLabel(next.minutes)} min` : `Timer · ${minutesLabel(s.defaults.basic)} min`}</span></button>`;
   const scr = (id: Exclude<Screen, "set">, label: string) => `<button class="strip__btn${s.screen === id ? " on" : ""}" data-do="screen" data-v="${id}">${label}</button>`;
   return `${big}${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", "Host") : scr("idle", "Logo")}${
     undo && undo.until > Date.now() ? `<button class="strip__btn strip__btn--undo" data-do="undo">Undo</button>` : ""
@@ -261,12 +268,10 @@ stripEl.addEventListener("click", (ev) => {
   if (!el || !sync.state.localControl) return;
   stripUntil = Date.now() + STRIP_MS;
   switch (el.dataset.do) {
-    case "start":
-      return void act({ type: "start" });
-    case "start-plain":
-      return void act({ type: "start", id: null });
-    case "end":
-      return void act({ type: "endSet" });
+    case "big": {
+      const a = stepAction(sync.state);
+      return a ? void act(a) : undefined;
+    }
     case "restart":
       return void act({ type: "restart" });
     case "screen":

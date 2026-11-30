@@ -1,7 +1,7 @@
 // The host's phone page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
 
-import { clock, hostSpotLabel, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
+import { bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith } from "./sync";
 import { at, esc, versionLine, type Version } from "./ui";
@@ -112,16 +112,21 @@ function liveView(s: State): string {
   const next = slotOf(s, s.nextId);
   const hasLineup = s.slots.length > 0;
 
-  // While the host is on, the button already offers the next act: starting them ends the host spot.
-  const cur = slotOf(s, s.onStage);
-  let big = "";
-  if (running && !(cur?.role === "host" && next)) {
-    big = `<button class="big big--end" data-do="end"><b>${hasLineup ? "END SET" : "STOP"}</b><span>${hasLineup ? "back to host card" : "back to logo"}</span></button>`;
-  } else if (next) {
-    big = `<button class="big big--start" data-do="start"><b>START</b><span>${esc(label(s, next))} · ${minutesLabel(next.minutes)} min</span></button>`;
-  } else {
-    big = `<button class="big big--start" data-do="start-plain"><b>START TIMER</b><span>${minutesLabel(s.defaults.basic)} min${hasLineup ? " · all acts done" : ""}</span></button>`;
-  }
+  // One button runs the night: start, end set, break, start, ..., end of show. While the host is
+  // on it already offers the next act: starting them ends the host spot.
+  const step = bigStep(s);
+  const big =
+    step === "end"
+      ? `<button class="big big--end" data-do="big"><b>${hasLineup ? "END SET" : "STOP"}</b><span>${hasLineup ? "back to host card" : "back to logo"}</span></button>`
+      : step === "start"
+        ? `<button class="big big--start" data-do="big"><b>START</b><span>${esc(label(s, next!))} · ${minutesLabel(next!.minutes)} min</span></button>`
+        : step === "break"
+          ? `<button class="big big--screen" data-do="big"><b>BREAK</b><span>interval screen, then ${esc(label(s, next!))}</span></button>`
+          : step === "finish"
+            ? `<button class="big big--screen" data-do="big"><b>END SHOW</b><span>thank you screen</span></button>`
+            : step === "over"
+              ? `<button class="big big--over" disabled><b>SHOW OVER</b><span>Reset show is under Setup</span></button>`
+              : `<button class="big big--start" data-do="big"><b>START TIMER</b><span>${minutesLabel(s.defaults.basic)} min</span></button>`;
 
   const tools = running
     ? `<div class="row row--3">
@@ -129,7 +134,7 @@ function liveView(s: State): string {
         <button class="btn" data-do="adj" data-v="-60">− 1 min</button>
         <button class="btn" data-do="adj" data-v="60">+ 1 min</button>
       </div>`
-    : !next
+    : !hasLineup
       ? `<div class="chips">${[3, 5, 7, 10, 15, 20]
           .map((m) => `<button class="chip${s.defaults.basic === m ? " chip--on" : ""}" data-do="basic" data-v="${m}">${m}</button>`)
           .join("")}<span class="chips__unit">min</span></div>`
@@ -361,12 +366,10 @@ root.addEventListener("click", (ev) => {
       tab = v as Tab;
       notice = "";
       return rerender();
-    case "start":
-      return void act({ type: "start" });
-    case "start-plain":
-      return void act({ type: "start", id: null });
-    case "end":
-      return void act({ type: "endSet" });
+    case "big": {
+      const a = stepAction(s);
+      return a ? void act(a) : undefined;
+    }
     case "restart":
       return void act({ type: "restart" });
     case "adj":

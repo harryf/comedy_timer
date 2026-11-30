@@ -34,6 +34,9 @@ h2 small { display: block; letter-spacing: 0; text-transform: none; font-weight:
 .big span { font-weight: 700; font-size: 20px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .big--start { background: var(--brand-yellow); color: var(--brand-ink); }
 .big--end { background: var(--brand-red); color: #fff; }
+/* Break and end of show: a screen change, not a clock. */
+.big--screen { background: var(--brand-cream); color: var(--brand-ink); }
+.big--over { background: var(--surface-dark-2); color: var(--muted-on-dark); }
 .big:active { transform: scale(0.985); filter: brightness(0.92); }
 
 .row { display: grid; gap: 8px; margin-top: 10px; }

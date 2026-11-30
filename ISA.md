@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 70/73
+progress: 71/74
 iteration: 4
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-30T18:25:00+01:00
+updated: 2026-11-30T18:50:00+01:00
 ---
 
 ## Problem
@@ -110,6 +110,7 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - [x] C61: With a host in the lineup, host spots are rows in the running order (one opens each half, one closes the show), started and ended with the big button, with minutes that can be changed; the room slides do not list them as acts.
 - [x] C62: The set length on the tablet's timer screen is larger than before (15.5vh digits, 8vh MIN) without making the clock smaller.
 - [x] C63: The host card has no site address footer and looks like a comedian's card with "Your host" above the name.
+- [x] C64: The one big button runs the whole night in order: host spots, sets, BREAK after the first half, END SHOW after the last row; after the end it does nothing until Reset show.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -172,6 +173,7 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - 2026-11-30 17:33 Harry on the four shapes report: "you're a little bit over thinking this but let's implement what changes make sense right now ... iteration based on doing shows itself". Built the five small ones (C54 to C58, v1.4.1). Not built, waiting for show feedback: a host step on the big button, a show clock from `start`, `end`, `brk`, slides that leave out acts who never went on (his 18 Nov rule stands), the double bill break slides.
 - 2026-11-30 17:54 Harry, five asks after Saturday's show: fetch an unknown comedian's picture and handle from the site; START and END always visible ("if the Start / Stop button needs a little less vertical space ... that's fine"); "the host sets should also be subject to stop and start at the beginning, middle and end of the show so they appear as times in the lineup"; the total time text bigger; no "inyourfacecomedy.ch" on the host card, which "can generally look like those for the other comedians but just with YOUR HOST visible".
 - 2026-11-30 Host spots became slots with role `host` (v1.5.0). That replaces the Host button target of v1.4.0 and v1.4.1 (`hostSpots`, `hostOpening`, `hostTimer`): C46, C48, C49, C54 and C55 described that mechanism and are superseded by C61. My reads, for Harry to overrule: the closing spot gets 2 minutes (the link carries none); a link without `open=` gets host spots of the new "Host spot" default, 10 minutes; while the host is on, the big button is START for the next act (one tap, no END SET in between).
+- 2026-11-30 18:31 Harry: "This is looking good! Now also if we also have the interval and end of the show 'wired' to the start / stop button in the sequence of the lineup ... it's one button that needs to be pressed at any time and it's super simple to use". Built as `bigStep()` (v1.5.1). My read: after END SHOW the button rests (a stray press would otherwise start a plain timer over the thank you screen). The screen buttons stay for going off script.
 
 ## Verification
 
@@ -238,3 +240,4 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - v1.4.1 on the tablet, 2026-11-30 17:40, on Harry's "deploy": versionName 1.4.0 before, 1.4.1 after (www f416c59). State v 538 before and after: Comedy Brew, 9 acts with minutes from a real maker link, hostSpots 15 and 15. Screencap read: host card with the 15 MIN target. Lock held, appear on top allowed.
 - v1.5.0, 2026-11-30. `bun test`: 66 pass, 0 fail (test/shows.test.ts "host spots in the running order" covers C61; older act tests strip the host rows). Type check exit 0. Real Chrome against the dev shell, display 1280x800, phone 390 px, screens read. C59: pack made stale by one comedian (woocash), link loaded: notice "Looking up woocash on the website", then Woocash with @woocash.comedy and a photo that serves 200 image/jpeg. C60: lineup scrolled to the end, status and START still on screen (pin 58 to 318 of 800). C61: rows Host opens 13, Host, second half 12, Host closes 2; START ran the host spot ("YOUR HOST, HARRY FÜCKS, 13 MIN", phone "Host opens 0:01 / 13 min"), the button then read "START Alejandra 7 min" and one tap put her on with the host spot done. C62: "13 MIN" and "0:30 MIN" read large beside the longest name (Prak The Comedian, not cut), "+0:04 OVER" under it, clock box 566 px as before. C63: host card after END SET: Your host, name, handle, plain count, no footer. No console errors.
 - v1.5.0 on the tablet, 2026-11-30 18:07, on Harry's "deploy and push": versionName 1.4.1 before, 1.5.0 after (www ba93620). State v 550 before and after: Comedy Brew, 9 rows, 2 done, host card up. Screencap read: the new host card (Your host, name, handle, plain count, no footer). Lock held, appear on top allowed. Pushed c38828a..ba93620.
+- v1.5.1, 2026-11-30. `bun test`: 71 pass, 0 fail (test/shows.test.ts "one button runs the night": two halves, straight through, double bill, break offered once, plain timer). Type check exit 0. C64 in real Chrome against the dev shell, only the big button pressed: START Host opens 13, START Alejandra, END SET, START Ali, END SET, BREAK (break screen), START Host second half 12, START Adonis, END SET, START Host closes 2, END SHOW (end screen). Second run, flat show: after END SHOW the button reads SHOW OVER, is disabled, and a press left the state version at 6. No console errors.
