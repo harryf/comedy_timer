@@ -32,7 +32,7 @@ Tablet: Settings, About tablet, Software information, tap Build number seven tim
 
 1. Join the tablet to the venue WiFi (or the host's phone hotspot) and open Stage Timer. It opens by itself when the tablet starts; otherwise it is in the app list (swipe up on the home screen).
 2. Hold the gear in the bottom left corner of the tablet for a second. The drawer that opens has the same controls as the phone, and under "Phone remote" the tablet's address and a QR code. Scan it with the host phone on the same network. The phone stays paired.
-3. Setup tab: paste the Lineup Maker link, check the times.
+3. Setup tab: paste the Lineup Maker link, check the times. A link made with set times brings the minutes for every act; without them each act gets the default for a spot or a headliner. When the link has times for the host's spots, tap Host before the first act of each half: the host card then shows the target and turns yellow in the last minute and red when over, like a set.
 4. Live tab: the big button is START, then END SET, then START. Screen buttons switch to pre-show, break and end. Every big action has a ten second Undo.
 
 With no lineup loaded the Live tab is a plain timer: pick the minutes, START, STOP.

@@ -7,6 +7,9 @@ export type Role = "spot" | "headliner";
 export type Slot = Person & { id: string; minutes: number; role: Role; half: 1 | 2; done: boolean };
 export type Screen = "idle" | "start" | "set" | "link" | "break" | "end";
 
+/** Minutes for the host spot that opens half 1 and half 2, when the lineup link gave them. */
+export type HostSpots = { 1?: number; 2?: number };
+
 export type Defaults = { spot: number; headliner: number; basic: number; warnSec: number };
 
 export type State = {
@@ -27,10 +30,21 @@ export type State = {
   seenAtBreak: string[];
   /** When true, a tap on the tablet shows start, end set and screen buttons. Off by default: the audience can reach the tablet. */
   localControl: boolean;
+  /** Target minutes for the host's opening spot of each half. Empty when the link carried no set times. */
+  hostSpots: HostSpots;
+  /** True when the host card was put up by hand (the Host button), false when it followed a set. Only a card put up by hand can be an opening spot. */
+  hostOpening: boolean;
 };
 
 export type Action =
-  | { type: "loadLineup"; show: { slug: string; name: string }; hosts: Person[]; acts: (Person & { role: Role; half: 1 | 2 })[] }
+  | {
+      type: "loadLineup";
+      show: { slug: string; name: string };
+      hosts: Person[];
+      /** `minutes` comes from the link's set times; without it the slot takes the default for its role. */
+      acts: (Person & { role: Role; half: 1 | 2; minutes?: number })[];
+      hostSpots?: HostSpots;
+    }
   | { type: "clearLineup" }
   | { type: "resetShow" }
   | { type: "start"; id?: string | null }
@@ -65,6 +79,8 @@ export function initialState(): State {
     seq: 0,
     seenAtBreak: [],
     localControl: false,
+    hostSpots: {},
+    hostOpening: false,
   };
 }
 
@@ -79,10 +95,38 @@ export function normalize(raw: unknown): State {
   if (!Array.isArray(s.slots)) s.slots = [];
   if (!Array.isArray(s.seenAtBreak)) s.seenAtBreak = [];
   s.localControl = s.localControl === true;
+  s.hostSpots = cleanHostSpots(s.hostSpots);
+  s.hostOpening = s.hostOpening === true;
   return s;
 }
 
 const clampMin = (m: number) => Math.min(180, Math.max(0.5, Math.round(m * 2) / 2));
+
+function cleanHostSpots(raw: unknown): HostSpots {
+  const out: HostSpots = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const half of [1, 2] as const) {
+    const m = (raw as Record<number, unknown>)[half];
+    if (typeof m === "number" && Number.isFinite(m) && m > 0) out[half] = clampMin(m);
+  }
+  return out;
+}
+
+/**
+ * The host's clock when they open a half: the host card was put up by hand, the next act is
+ * the first of its half and nobody in that half has been on. Null between acts (the card that
+ * follows a set, also the last set before the break) and when the link gave no host spot
+ * time; the host card then shows its plain count as before.
+ */
+export function hostTimer(s: State): { startedAt: number; limitSec: number } | null {
+  if (s.screen !== "link" || !s.hostOpening) return null;
+  const next = s.slots.find((x) => x.id === s.nextId);
+  if (!next) return null;
+  const half = s.slots.filter((x) => x.half === next.half);
+  if (half[0].id !== next.id || half.some((x) => x.done)) return null;
+  const minutes = s.hostSpots[next.half];
+  return minutes ? { startedAt: s.screenSince, limitSec: Math.round(minutes * 60) } : null;
+}
 
 /** The first act that has not been on yet, looking after `afterId` first, then from the top. */
 export function firstOpen(slots: Slot[], afterId?: string | null): string | null {
@@ -103,6 +147,7 @@ export function reduce(prev: State, a: Action, now: number): State {
   const go = (screen: Screen) => {
     s.screen = screen;
     s.screenSince = now;
+    s.hostOpening = false;
   };
 
   switch (a.type) {
@@ -112,9 +157,10 @@ export function reduce(prev: State, a: Action, now: number): State {
       s.slots = a.acts.map((p) => ({
         ...p,
         id: `s${++s.seq}`,
-        minutes: p.role === "headliner" ? s.defaults.headliner : s.defaults.spot,
+        minutes: p.minutes !== undefined && p.minutes > 0 ? clampMin(p.minutes) : p.role === "headliner" ? s.defaults.headliner : s.defaults.spot,
         done: false,
       }));
+      s.hostSpots = cleanHostSpots(a.hostSpots);
       s.onStage = null;
       s.timer = null;
       s.seenAtBreak = [];
@@ -169,6 +215,7 @@ export function reduce(prev: State, a: Action, now: number): State {
       if (!slot(s.nextId) || slot(s.nextId)!.done) s.nextId = firstOpen(s.slots);
       if (a.screen === "break") s.seenAtBreak = s.slots.filter((x) => x.done).map((x) => x.id);
       go(a.screen);
+      s.hostOpening = a.screen === "link";
       return s;
     }
     case "setNext": {

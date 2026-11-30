@@ -1,7 +1,13 @@
 // Turns a Lineup Maker 2000 link (or its bare query string) into hosts and acts.
 // The link carries slugs only; names, handles and photos come from the pack.
+// An act that is not in the site's catalog rides as `guest:Their Name`.
+// Set times are optional: `mins=@1:12,@2:12,woocash:7,guest:Bob Smith:5` gives the
+// minutes per act (key and minutes split at the last colon); @1 and @2 are the host
+// spots that open half 1 and half 2. `shape=double` is two headliners and no host.
+// The other timing params (start, end, brk, gap, pin, want1, want2, times) are the
+// Lineup Maker's own business and are not read here.
 
-import type { Action, Person, Role } from "./state";
+import type { Action, HostSpots, Person, Role } from "./state";
 
 /** `v` is the site's last_modified_at for this comedian: a photo is fetched again only when it changes. */
 export type PackComedian = { slug: string; name: string; handle: string; photo: string; v?: string };
@@ -16,11 +22,38 @@ export type ParsedLineup = {
   unknown: string[];
 };
 
-const list = (v: string | null) =>
+const GUEST = /^guest:/i;
+/** One act in the link: the key it is matched by (lower case) and, for a guest, the name as typed. */
+type Token = { key: string; guest?: string };
+
+const tidy = (v: string) => v.replace(/\s+/g, " ").trim();
+
+function token(raw: string): Token {
+  const t = tidy(raw);
+  return GUEST.test(t) ? { key: `guest:${tidy(t.slice(6)).toLowerCase()}`, guest: tidy(t.slice(6)) } : { key: t.toLowerCase() };
+}
+
+const tokens = (v: string | null) =>
   (v ?? "")
     .split(",")
-    .map((x) => x.trim().toLowerCase())
-    .filter(Boolean);
+    .map(token)
+    .filter((t) => t.key && t.guest !== "");
+
+const list = (v: string | null) => tokens(v).map((t) => t.key);
+
+/** `mins` as a map from key (slug, guest:name, @1, @2; lower case) to minutes. Entries that are not a time above zero are left out. */
+function minutesByKey(v: string | null): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const part of (v ?? "").split(",")) {
+    const cut = part.lastIndexOf(":");
+    if (cut < 1) continue;
+    const key = token(part.slice(0, cut)).key;
+    const text = part.slice(cut + 1).trim();
+    const minutes = Number(text);
+    if (key && text && Number.isFinite(minutes) && minutes > 0) out.set(key, minutes);
+  }
+  return out;
+}
 
 function titleFromSlug(slug: string): string {
   return slug
@@ -38,40 +71,61 @@ export function parseLineupLink(input: string, pack: Pack): ParsedLineup | null 
 
   const bySlug = new Map(pack.comedians.map((c) => [c.slug.toLowerCase(), c]));
   const unknown: string[] = [];
-  const person = (slug: string): Person => {
-    const c = bySlug.get(slug);
+  const person = (t: Token): Person => {
+    // A guest is not in the catalog on purpose: plain name, no slug, not reported as unknown.
+    if (t.guest !== undefined) return { name: t.guest, handle: "" };
+    const c = bySlug.get(t.key);
     if (c) return { slug: c.slug, name: c.name, handle: c.handle, photo: c.photo };
-    unknown.push(slug);
-    return { slug, name: titleFromSlug(slug), handle: "" };
+    if (!unknown.includes(t.key)) unknown.push(t.key);
+    return { slug: t.key, name: titleFromSlug(t.key), handle: "" };
   };
 
-  const hostSlugs = list(params.get("host"));
-  const headliners = list(params.get("headliner"));
-  const first = list(params.get("first"));
-  const second = list(params.get("second"));
-  const flat = list(params.get("lineup"));
+  const hostTokens = tokens(params.get("host"));
+  const headliners = tokens(params.get("headliner"));
+  const first = tokens(params.get("first"));
+  const second = tokens(params.get("second"));
+  const flat = tokens(params.get("lineup"));
+  const mins = minutesByKey(params.get("mins"));
+  const shape = (params.get("shape") ?? "").trim().toLowerCase();
+  const isHeadliner = (t: Token) => headliners.some((h) => h.key === t.key);
 
-  const seen = new Set<string>(hostSlugs);
-  const acts: (Person & { role: Role; half: 1 | 2 })[] = [];
-  const add = (slug: string, half: 1 | 2) => {
-    if (seen.has(slug)) return;
-    seen.add(slug);
-    acts.push({ ...person(slug), role: headliners.includes(slug) ? "headliner" : "spot", half });
-  };
-  const closers = headliners.filter((h) => ![...first, ...second, ...flat].includes(h));
+  type Act = Extract<Action, { type: "loadLineup" }>["acts"][number];
+  const act = (t: Token, role: Role, half: 1 | 2, minutes = mins.get(t.key)): Act => ({ ...person(t), role, half, ...(minutes === undefined ? {} : { minutes }) });
 
-  for (const s of first) add(s, 1);
-  for (const s of flat) add(s, first.length ? 2 : 1);
-  for (const s of second) add(s, 2);
-  // A headliner named only in `headliner=` closes the show.
-  const lastHalf: 1 | 2 = second.length || (first.length && flat.length) ? 2 : acts.length ? acts[acts.length - 1].half : 1;
-  for (const s of closers) add(s, lastHalf);
-  // A headliner listed mid-order still closes: the site features them, the stage ends on them.
-  acts.sort((a, b) => a.half - b.half || Number(a.role === "headliner") - Number(b.role === "headliner"));
+  const acts: Act[] = [];
+  const hostSpots: HostSpots = {};
+  if (shape === "double" && !hostTokens.length && first.length === 1 && second.length === 1 && first[0].key !== second[0].key) {
+    // Two headliners, no host: each opens for the other. The @ minutes are the short opening spots.
+    const [y, x] = [first[0], second[0]];
+    acts.push(act(x, "spot", 1, mins.get("@1")), act(y, "headliner", 1), act(y, "spot", 2, mins.get("@2")), act(x, "headliner", 2));
+  } else {
+    const seen = new Set<string>(hostTokens.map((t) => t.key));
+    const add = (t: Token, half: 1 | 2) => {
+      if (seen.has(t.key)) return;
+      seen.add(t.key);
+      acts.push(act(t, isHeadliner(t) ? "headliner" : "spot", half));
+    };
+    const placed = new Set([...first, ...second, ...flat].map((t) => t.key));
+    const closers = headliners.filter((h) => !placed.has(h.key));
+
+    for (const t of first) add(t, 1);
+    for (const t of flat) add(t, first.length ? 2 : 1);
+    for (const t of second) add(t, 2);
+    // A headliner named only in `headliner=` closes the show.
+    const lastHalf: 1 | 2 = second.length || (first.length && flat.length) ? 2 : acts.length ? acts[acts.length - 1].half : 1;
+    for (const t of closers) add(t, lastHalf);
+    // A headliner listed mid-order still closes: the site features them, the stage ends on them.
+    acts.sort((a, b) => a.half - b.half || Number(a.role === "headliner") - Number(b.role === "headliner"));
+
+    for (const half of [1, 2] as const) {
+      const m = mins.get(`@${half}`);
+      if (m !== undefined) hostSpots[half] = m;
+    }
+  }
 
   const showSlug = (params.get("show") ?? "").trim().toLowerCase();
   const show = pack.shows.find((s) => s.slug === showSlug);
-  const hosts = hostSlugs.map(person);
+  const hosts = hostTokens.map(person);
 
   if (!acts.length && !hosts.length && !showSlug) return null;
   return {
@@ -80,6 +134,7 @@ export function parseLineupLink(input: string, pack: Pack): ParsedLineup | null 
       show: { slug: showSlug, name: show?.name ?? titleFromSlug(showSlug) },
       hosts,
       acts,
+      hostSpots,
     },
     unknown,
   };

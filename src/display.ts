@@ -3,7 +3,7 @@
 // in the corner opens the settings drawer; with local control on, a tap brings
 // up start, end set and screen buttons.
 
-import { clock, mmss, minutesLabel, type Action, type Person, type Screen, type State } from "./core/state";
+import { clock, hostTimer, mmss, minutesLabel, type Action, type Person, type Screen, type State } from "./core/state";
 import type { Pack, PackEvent, PackShow } from "./core/lineup";
 import { HOLD_MS, SLIDE_MS, slidesFor, type Slide } from "./core/slides";
 import { Sync } from "./sync";
@@ -114,8 +114,10 @@ function setScreen(s: State): string {
 }
 
 function linkScreen(s: State): string {
+  // The host opening a half has a target, shown like a set's; between acts the card is a plain count.
+  const spot = hostTimer(s);
   return `
-  <section class="link">
+  <section class="link${spot ? " link--timed" : ""}">
     <header class="link__head">
       <img class="link__logo" src="/logo.png" alt="">
       <div>
@@ -123,6 +125,7 @@ function linkScreen(s: State): string {
         <div class="link__name">${esc(hostNames(s) || "Host")}</div>
         <div class="link__handle">${esc(hostHandles(s))}</div>
       </div>
+      ${spot ? `<div class="set__limit link__limit"><b>${minutesLabel(spot.limitSec / 60)}</b><span>MIN</span><em id="over"></em></div>` : ""}
     </header>
     <div class="clockbox clockbox--link"><div class="clock clock--link" id="clock"></div></div>
     <footer class="next next--none"><span class="next__label">${SITE_LABEL}</span></footer>
@@ -402,15 +405,18 @@ function frame() {
   if (holdEl) holdEl.textContent = deck.holdUntil > Date.now() ? `holding ${Math.ceil((deck.holdUntil - Date.now()) / 1000)} s` : "";
 
   const clockEl = document.getElementById("clock");
-  if (screen === "set" && s.timer && clockEl) {
-    const c = clock(s.timer, s.defaults.warnSec, now);
+  // A set's clock, or the host's when they open a half with a target from the lineup link.
+  const timed = screen === "set" ? s.timer : screen === "link" ? hostTimer(s) : null;
+  if (timed && clockEl) {
+    const c = clock(timed, s.defaults.warnSec, now);
     const text = mmss(c.elapsedSec);
     // Size for the longest value this set should reach, so the digits do not jump.
-    const shape = Math.max(s.timer.limitSec, c.elapsedSec) >= 600 ? "00:00" : "0:00";
-    paintClock(clockEl, text, shape, 1.3);
+    const shape = Math.max(timed.limitSec, c.elapsedSec) >= 600 ? "00:00" : "0:00";
+    paintClock(clockEl, text, shape, screen === "set" ? 1.3 : 1);
     document.body.dataset.phase = c.phase;
     flashEl.classList.toggle("on", c.flash);
-    $("bar").style.width = `${c.used * 100}%`;
+    const bar = document.getElementById("bar");
+    if (bar) bar.style.width = `${c.used * 100}%`;
     $("over").textContent = c.phase === "over" ? `+${mmss(c.overSec)} OVER` : "";
   } else {
     delete document.body.dataset.phase;

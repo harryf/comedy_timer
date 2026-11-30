@@ -1,7 +1,7 @@
 // The host's phone page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
 
-import { clock, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
+import { clock, hostTimer, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith } from "./sync";
 import { at, esc, versionLine, type Version } from "./ui";
@@ -311,9 +311,11 @@ function tick() {
   const mirror = document.getElementById("mirror");
   const status = document.getElementById("status");
   if (mirror && status) {
-    if (s.screen === "set" && s.timer) {
-      const c = clock(s.timer, s.defaults.warnSec, sync.now());
-      mirror.textContent = `${mmss(c.elapsedSec)} / ${minutesLabel(s.timer.limitSec / 60)} min`;
+    // A set's clock, or the host's when they open a half with a target from the lineup link.
+    const timed = s.screen === "set" ? s.timer : hostTimer(s);
+    if (timed) {
+      const c = clock(timed, s.defaults.warnSec, sync.now());
+      mirror.textContent = `${mmss(c.elapsedSec)} / ${minutesLabel(timed.limitSec / 60)} min`;
       status.dataset.phase = c.phase;
     } else {
       mirror.textContent = s.screen === "link" || s.screen === "break" ? mmss((sync.now() - s.screenSince) / 1000) : "";

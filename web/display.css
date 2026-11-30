@@ -59,6 +59,9 @@ body[data-phase="over"] .bar i { background: #fff; }
 .link__handle { font-weight: 700; font-size: 4.6vh; color: var(--brand-cream); opacity: 0.85; }
 .clockbox--link { margin: 2vh 24vw 4vh; }
 .clock--link { color: var(--brand-cream); opacity: 0.55; }
+/* The host opening a half with a target: the clock reads like a set clock. */
+.link__limit { margin-left: auto; }
+.link--timed .clock--link { opacity: 1; }
 .next { background: var(--brand-yellow); color: var(--brand-ink); display: flex; align-items: center; gap: 2.2vw; padding: 0 3vw; min-width: 0; }
 .next__label { font-family: var(--font-display); font-size: 9vh; letter-spacing: 0.02em; }
 .next__photo { height: 18vh; border: 0.6vh solid var(--brand-ink); }
