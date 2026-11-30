@@ -1,6 +1,6 @@
 ---
 phase: climbing
-progress: 71/74
+progress: 72/75
 iteration: 4
 task: stage timer tablet app with host remote
 slug: comedy-timer
@@ -111,6 +111,7 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - [x] C62: The set length on the tablet's timer screen is larger than before (15.5vh digits, 8vh MIN) without making the clock smaller.
 - [x] C63: The host card has no site address footer and looks like a comedian's card with "Your host" above the name.
 - [x] C64: The one big button runs the whole night with START and END SET only: END SET on the last act of the first half brings up the break cards by itself, END SET on the last act of the show brings up the end card; after the end the button does nothing until Reset show. (refined 18:48: was BREAK and END SHOW as button presses)
+- [x] C65: On the room slides (start, break, end) every picture moves a little: a slow zoom over 16 s, photos by 12% toward the face (upper middle), flyers by 5%; the text, stamp and QR code stay still.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -245,3 +246,4 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - v1.5.1 on the tablet, 2026-11-30 18:45, on Harry's "deploy and push": versionName 1.5.0 before, 1.5.1 after (www 1c53b97). State v 586 before and after: Comedy Brew, 12 rows with host rows, 4 done. Screencap read: host card. Lock held, appear on top allowed. Pushed bffd8e3..1c53b97.
 - v1.5.2, 2026-11-30. `bun test`: 74 pass, 0 fail (test/shows.test.ts: the screen after each END SET is link, link, break, link, end; straight through; double bill; act left in the list; off script; a lineup with an old Host closes row). Type check exit 0. C64 in real Chrome against the dev shell, only the big button pressed: START Host opens, START Alejandra, END SET (host card), START Ali, END SET "then the break screen" (BREAK slide up, button START Host, second half 12), START Adonis, END SET "then the end screen" (THANK YOU slide up, button SHOW OVER, disabled). No console errors.
 - v1.5.2 on the tablet, 2026-11-30 19:00, on Harry's "deploy and push": versionName 1.5.1 before, 1.5.2 after (www 86efd4c). A test set was running (no show on a Monday). State v 631 before (Damian Hummel on, 2 done), v 633 after (host spot on, 0 done): two writes from Harry's phone around the install, same show and 12 rows. Screencap read. Lock held, appear on top allowed. Pushed ff48b37..86efd4c.
+- v1.5.3, 2026-11-30 20:30. `bun test`: 74 pass, 0 fail; type check exit 0. C65 in real Chrome against the dev shell (display frame 1280x800): start flyer scale 1.007 then 1.025 four seconds later; host photo 1.107 near the end of its slide, face still in frame; break flyer 1.026 with the BREAK stamp unmoved. The zoom carries a negative delay from the slide's start, so a redraw after a state write does not restart it (read from the code, not provoked in the browser). Not yet on the tablet.

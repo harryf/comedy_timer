@@ -141,7 +141,7 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-d
 const titleSize = (text: string) => (text.length <= 11 ? 12 : text.length <= 20 ? 10 : text.length <= 32 ? 8 : 6.4);
 
 const flyerArt = (show: PackShow | null) =>
-  show?.flyer ? `<img class="slide__flyer" src="/${esc(show.flyer)}" alt="">` : `<img class="slide__nologo" src="/logo-spin.gif" alt="">`;
+  show?.flyer ? `<img class="slide__flyer drift" style="${drift()}" src="/${esc(show.flyer)}" alt="">` : `<img class="slide__nologo" src="/logo-spin.gif" alt="">`;
 
 function qrBlock(url: string, caption: string, small: string): string {
   return `<div class="slide__scan">
@@ -149,6 +149,9 @@ function qrBlock(url: string, caption: string, small: string): string {
     <div class="slide__cta"><b>${caption}</b><small>${esc(small)}</small></div>
   </div>`;
 }
+
+/** The slow zoom picks up where it was when a slide is drawn again (any state write redraws it). */
+const drift = () => `animation-delay:-${Math.max(0, Date.now() - deck.since)}ms`;
 
 function slideHtml(s: State, slide: Slide, index: number, count: number): string {
   let art = "";
@@ -179,7 +182,7 @@ function slideHtml(s: State, slide: Slide, index: number, count: number): string
     }
   } else if (slide.kind === "person") {
     const p = slide.person;
-    art = p.photo ? `<img class="slide__photo" src="/${esc(p.photo)}" alt="">` : avatar(p, "avatar slide__initials");
+    art = p.photo ? `<img class="slide__photo drift" style="${drift()}" src="/${esc(p.photo)}" alt="">` : avatar(p, "avatar slide__initials");
     eyebrow = slide.role === "host" ? (s.screen === "end" ? "Your host" : "Your host tonight") : "Who you saw";
     title = p.name;
     lines = p.handle ? `<p class="slide__handle">${esc(at(p.handle))}</p>` : "";
