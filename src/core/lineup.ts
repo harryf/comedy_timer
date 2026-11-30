@@ -1,10 +1,10 @@
 // Turns a Lineup Maker 2000 link (or its bare query string) into hosts and acts.
 // The link carries slugs only; names, handles and photos come from the pack.
 // An act that is not in the site's catalog rides as `guest:Their Name`.
-// Set times are optional: `mins=@1:12,@2:12,woocash:7,guest:Bob Smith:5` gives the
-// minutes per act (key and minutes split at the last colon); @1 and @2 are the host
-// spots that open half 1 and half 2. `shape=double` is two headliners and no host.
-// The other timing params (start, end, brk, gap, pin, want1, want2, times) are the
+// Set times are optional and ride on the name: `first=woocash:7,guest:Bob Smith:5`
+// (the minutes are the number after the last colon). `open=12,10` is the minutes of
+// the host spot that opens half 1 and half 2. `shape=double` is two headliners and
+// no host. The other timing params (start, end, brk, gap, pin, want1, want2, times) are the
 // Lineup Maker's own business and are not read here.
 
 import type { Action, HostSpots, Person, Role } from "./state";
@@ -23,14 +23,24 @@ export type ParsedLineup = {
 };
 
 const GUEST = /^guest:/i;
-/** One act in the link: the key it is matched by (lower case) and, for a guest, the name as typed. */
-type Token = { key: string; guest?: string };
+/** One act in the link: the key it is matched by (lower case), for a guest the name as typed, and the minutes when the link gives them. */
+type Token = { key: string; guest?: string; minutes?: number };
+/** `name:minutes`. A guest called "007" (`guest:007`) is a name, not seven minutes. */
+const TIMED = /^(.+):(\d+(?:\.\d+)?)$/;
 
 const tidy = (v: string) => v.replace(/\s+/g, " ").trim();
 
 function token(raw: string): Token {
-  const t = tidy(raw);
-  return GUEST.test(t) ? { key: `guest:${tidy(t.slice(6)).toLowerCase()}`, guest: tidy(t.slice(6)) } : { key: t.toLowerCase() };
+  let t = tidy(raw);
+  let minutes: number | undefined;
+  const m = TIMED.exec(t);
+  if (m && tidy(m[1]).toLowerCase() !== "guest") {
+    t = tidy(m[1]);
+    // Zero is not a set time: the act keeps the default for its role.
+    if (Number(m[2]) > 0) minutes = Number(m[2]);
+  }
+  const who: Token = GUEST.test(t) ? { key: `guest:${tidy(t.slice(6)).toLowerCase()}`, guest: tidy(t.slice(6)) } : { key: t.toLowerCase() };
+  return minutes === undefined ? who : { ...who, minutes };
 }
 
 const tokens = (v: string | null) =>
@@ -41,17 +51,13 @@ const tokens = (v: string | null) =>
 
 const list = (v: string | null) => tokens(v).map((t) => t.key);
 
-/** `mins` as a map from key (slug, guest:name, @1, @2; lower case) to minutes. Entries that are not a time above zero are left out. */
-function minutesByKey(v: string | null): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const part of (v ?? "").split(",")) {
-    const cut = part.lastIndexOf(":");
-    if (cut < 1) continue;
-    const key = token(part.slice(0, cut)).key;
-    const text = part.slice(cut + 1).trim();
-    const minutes = Number(text);
-    if (key && text && Number.isFinite(minutes) && minutes > 0) out.set(key, minutes);
-  }
+/** `open=12,10`: the minutes of the spot that opens half 1 and half 2. A side that is not a time above zero is left out. */
+function openSpots(v: string | null): HostSpots {
+  const out: HostSpots = {};
+  (v ?? "").split(",").slice(0, 2).forEach((part, i) => {
+    const text = part.trim();
+    if (/^\d+(\.\d+)?$/.test(text) && Number(text) > 0) out[(i + 1) as 1 | 2] = Number(text);
+  });
   return out;
 }
 
@@ -85,7 +91,10 @@ export function parseLineupLink(input: string, pack: Pack): ParsedLineup | null 
   const first = tokens(params.get("first"));
   const second = tokens(params.get("second"));
   const flat = tokens(params.get("lineup"));
-  const mins = minutesByKey(params.get("mins"));
+  // The first time a name carries wins, wherever in the link it stands.
+  const mins = new Map<string, number>();
+  for (const t of [...first, ...flat, ...second, ...headliners]) if (t.minutes !== undefined && !mins.has(t.key)) mins.set(t.key, t.minutes);
+  const open = openSpots(params.get("open"));
   const shape = (params.get("shape") ?? "").trim().toLowerCase();
   const isHeadliner = (t: Token) => headliners.some((h) => h.key === t.key);
 
@@ -95,9 +104,9 @@ export function parseLineupLink(input: string, pack: Pack): ParsedLineup | null 
   const acts: Act[] = [];
   const hostSpots: HostSpots = {};
   if (shape === "double" && !hostTokens.length && first.length === 1 && second.length === 1 && first[0].key !== second[0].key) {
-    // Two headliners, no host: each opens for the other. The @ minutes are the short opening spots.
+    // Two headliners, no host: each opens for the other. The open= minutes are the short opening spots.
     const [y, x] = [first[0], second[0]];
-    acts.push(act(x, "spot", 1, mins.get("@1")), act(y, "headliner", 1), act(y, "spot", 2, mins.get("@2")), act(x, "headliner", 2));
+    acts.push(act(x, "spot", 1, open[1]), act(y, "headliner", 1), act(y, "spot", 2, open[2]), act(x, "headliner", 2));
   } else {
     const seen = new Set<string>(hostTokens.map((t) => t.key));
     const add = (t: Token, half: 1 | 2) => {
@@ -117,10 +126,7 @@ export function parseLineupLink(input: string, pack: Pack): ParsedLineup | null 
     // A headliner listed mid-order still closes: the site features them, the stage ends on them.
     acts.sort((a, b) => a.half - b.half || Number(a.role === "headliner") - Number(b.role === "headliner"));
 
-    for (const half of [1, 2] as const) {
-      const m = mins.get(`@${half}`);
-      if (m !== undefined) hostSpots[half] = m;
-    }
+    Object.assign(hostSpots, open);
   }
 
   const showSlug = (params.get("show") ?? "").trim().toLowerCase();

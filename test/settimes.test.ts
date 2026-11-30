@@ -1,4 +1,4 @@
-// Set times from the Lineup Maker link: `mins`, host spots (@1, @2) and shape=double.
+// Set times from the Lineup Maker link: minutes on each name, host spots (open=) and shape=double.
 import { describe, expect, test } from "bun:test";
 import { clock, hostTimer, initialState, normalize, reduce, type Action, type State } from "../src/core/state";
 import { parseLineupLink, type Pack } from "../src/core/lineup";
@@ -18,14 +18,14 @@ const pack: Pack = {
 };
 
 const BASE = "https://inyourfacecomedy.ch/lineup/?show=comedybrew&host=harryf.cks&first=joana,nik&second=omar&headliner=woocash";
-const TIMED = `${BASE}&shape=brew&start=1950&end=2200&brk=15&gap=1&mins=@1:12,@2:10,joana:5,NIK:7,omar:10,woocash:20&pin=@1&want1=joana&times=1`;
+const TIMED = "https://inyourfacecomedy.ch/lineup/?show=comedybrew&host=harryf.cks&first=joana:5,NIK:7&second=omar:10&headliner=woocash:20&shape=brew&start=1950&end=2200&brk=15&gap=1&open=12,10&pin=@1&want1=joana&times=1";
 const T0 = 1_000_000;
 const MIN = 60_000;
 
 const load = (link: string, from: State = initialState()) => reduce(from, parseLineupLink(link, pack)!.action, T0);
 const run = (s: State, actions: Action[], at = T0) => actions.reduce((acc, a, i) => reduce(acc, a, at + i), s);
 
-describe("mins in the link", () => {
+describe("minutes in the link", () => {
   test("each act's slot gets its minutes; keys match whatever their case", () => {
     const s = load(TIMED);
     expect(s.slots.map((x) => [x.slug, x.minutes])).toEqual([
@@ -43,19 +43,19 @@ describe("mins in the link", () => {
   });
 
   test("percent-encoded and plain forms read the same", () => {
-    const enc = `${BASE}&mins=${encodeURIComponent("@1:12,joana:6")}`;
+    const enc = `show=comedybrew&host=harryf.cks&first=${encodeURIComponent("joana:6,nik")}&second=omar&headliner=woocash&open=${encodeURIComponent("12,")}`;
     const s = load(enc);
     expect(s.slots[0].minutes).toBe(6);
     expect(s.hostSpots).toEqual({ 1: 12 });
   });
 
   test("an act without an entry keeps the default for its role", () => {
-    const s = load(`${BASE}&mins=joana:8`);
-    expect(s.slots.map((x) => x.minutes)).toEqual([8, 5, 5, 15]);
+    const s = load(BASE.replace("joana,", "joana:8,"));
+    expect(s.slots.map((x) => [x.slug, x.minutes])).toEqual([["joana", 8], ["nik", 5], ["omar", 5], ["woocash", 15]]);
     expect(s.hostSpots).toEqual({});
   });
 
-  test("no mins, or times=0, is the old behaviour", () => {
+  test("no minutes, or times=0, is the old behaviour", () => {
     expect(load(BASE).slots.map((x) => x.minutes)).toEqual([5, 5, 5, 15]);
     expect(load(`${BASE}&times=0&shape=brew`).slots.map((x) => x.minutes)).toEqual([5, 5, 5, 15]);
     expect(load(BASE).hostSpots).toEqual({});
@@ -64,13 +64,14 @@ describe("mins in the link", () => {
   });
 
   test("rubbish entries are skipped, not loaded as zero", () => {
-    const s = load(`${BASE}&mins=joana:abc,nik:,omar:-3,woocash:0,:5,@1:x,@3:9`);
-    expect(s.slots.map((x) => x.minutes)).toEqual([5, 5, 5, 15]);
+    const s = load("show=comedybrew&host=harryf.cks&first=joana:0,nik&second=omar:0.0&headliner=woocash&open=x,-3,9&mins=joana:9,@1:9");
+    expect(s.slots.map((x) => [x.slug, x.minutes])).toEqual([["joana", 5], ["nik", 5], ["omar", 5], ["woocash", 15]]);
     expect(s.hostSpots).toEqual({});
+    expect(load(`${BASE}&open=,10`).hostSpots).toEqual({ 2: 10 });
   });
 
   test("a guest keeps the plain name as typed and gets their minutes (key split at the last colon)", () => {
-    const p = parseLineupLink("host=harryf.cks&lineup=nik,guest:Bob Smith,GUEST:Ann O'Neil&mins=nik:7,guest:Bob Smith:5,guest:ann o'neil:4", pack)!;
+    const p = parseLineupLink("host=harryf.cks&lineup=nik:7,guest:Bob Smith:5,GUEST:Ann O'Neil:4", pack)!;
     expect(p.action.acts.map((a) => [a.name, a.minutes, a.slug])).toEqual([
       ["Nik", 7, "nik"],
       ["Bob Smith", 5, undefined],
@@ -81,9 +82,11 @@ describe("mins in the link", () => {
     expect(s.slots.map((x) => x.minutes)).toEqual([7, 5, 4]);
   });
 
-  test("a guest without mins has the plain name and the default time; the same guest is placed once", () => {
+  test("a guest without minutes has the plain name and the default time; the same guest is placed once", () => {
     const p = parseLineupLink("lineup=guest:Bob Smith,guest:bob smith", pack)!;
     expect(p.action.acts.map((a) => a.name)).toEqual(["Bob Smith"]);
+    // a guest whose name is a number is a name, not a time
+    expect(parseLineupLink("lineup=guest:007,guest:008:6", pack)!.action.acts.map((a) => [a.name, a.minutes])).toEqual([["007", undefined], ["008", 6]]);
     expect(reduce(initialState(), p.action, T0).slots[0].minutes).toBe(5);
   });
 });
@@ -158,16 +161,16 @@ describe("host spots (@1, @2)", () => {
     expect(hostTimer(s)).toBeNull();
   });
 
-  test("with no @ entries nothing changes; a flat show uses @1 only", () => {
+  test("with no open= nothing changes; a flat show uses its first number only", () => {
     expect(hostTimer(run(load(BASE), [{ type: "screen", screen: "link" }]))).toBeNull();
-    expect(hostTimer(run(load(`${BASE}&mins=joana:5`), [{ type: "screen", screen: "link" }]))).toBeNull();
-    const flat = run(load("host=harryf.cks&lineup=joana,nik&mins=@1:8,joana:5,nik:5"), [{ type: "screen", screen: "link" }]);
+    expect(hostTimer(run(load(BASE.replace("joana,", "joana:5,")), [{ type: "screen", screen: "link" }]))).toBeNull();
+    const flat = run(load("host=harryf.cks&lineup=joana:5,nik:5&open=8"), [{ type: "screen", screen: "link" }]);
     expect(hostTimer(flat)!.limitSec).toBe(480);
   });
 });
 
 describe("shape=double", () => {
-  const DOUBLE = "show=comedybrew&shape=double&first=joana&second=woocash&mins=@1:10,@2:8,joana:30,woocash:25";
+  const DOUBLE = "show=comedybrew&shape=double&first=joana:30&second=woocash:25&open=10,8";
 
   test("four slots: X opens, Y long set, break, Y opens, X long set", () => {
     const p = parseLineupLink(DOUBLE, pack)!;
@@ -185,7 +188,7 @@ describe("shape=double", () => {
     expect(p.unknown).toEqual([]);
   });
 
-  test("without mins the openers and long sets take the role defaults", () => {
+  test("without minutes the openers and long sets take the role defaults", () => {
     const s = load("shape=double&first=joana&second=woocash");
     expect(s.slots.map((x) => x.minutes)).toEqual([5, 15, 5, 15]);
   });
@@ -212,7 +215,7 @@ describe("shape=double", () => {
   });
 
   test("double with a host, or without exactly one act each side, is read as an ordinary lineup", () => {
-    const s = load("shape=double&host=harryf.cks&first=joana&second=woocash&mins=@1:10,joana:30");
+    const s = load("shape=double&host=harryf.cks&first=joana:30&second=woocash&open=10");
     expect(s.slots.map((x) => x.slug)).toEqual(["joana", "woocash"]);
     expect(s.hostSpots).toEqual({ 1: 10 });
     expect(load("shape=double&first=joana,nik&second=woocash").slots.length).toBe(3);
