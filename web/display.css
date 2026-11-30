@@ -22,9 +22,14 @@ html, body { overflow: hidden; user-select: none; cursor: none; }
 .set__name--plain { text-transform: none; color: var(--muted-on-dark); font-size: 7vh; }
 .set__handle { font-weight: 700; font-size: 5vh; line-height: 1.15; color: var(--brand-yellow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set__limit { text-align: right; font-family: var(--font-display); line-height: 1; white-space: nowrap; }
-.set__limit b { font-weight: 400; font-size: 12vh; }
-.set__limit span { font-size: 5.5vh; margin-left: 0.6vw; color: var(--muted-on-dark); }
-.set__limit em { display: block; font-style: normal; font-family: var(--font-body); font-weight: 700; font-size: 3.6vh; margin-top: 0.6vh; min-height: 4vh; }
+/* The set length has to read from the stage, 6 m away. */
+.set__limit b { font-weight: 400; font-size: 15.5vh; }
+.set__limit span { font-size: 8vh; margin-left: 0.7vw; color: var(--brand-cream); opacity: 0.8; }
+.set__limit em { display: block; font-style: normal; font-family: var(--font-body); font-weight: 700; font-size: 3.6vh; min-height: 3.8vh; }
+/* The host: the same card as an act, with "Your host" above the name. */
+.set--host .eyebrow { line-height: 1.15; }
+.set--host .set__name { font-size: 9vh; }
+.set--host .set__handle { font-size: 4.4vh; }
 .set .clockbox { margin: 2.2vh 1.6vw 2.6vh; }
 .bar { background: var(--brand-ink-soft); }
 .bar i { display: block; height: 100%; width: 0; background: var(--brand-cream); }
@@ -51,27 +56,6 @@ body[data-phase="over"] .bar i { background: #fff; }
   100% { opacity: 0; }
 }
 
-/* ---- link: host on stage between acts -------------------------------------- */
-.link { display: grid; grid-template-rows: auto 1fr 24vh; }
-.link__head { display: flex; align-items: center; gap: 2.4vw; padding: 3vh 3vw 0; }
-.link__logo { height: 19vh; width: 19vh; }
-.link__name { font-family: var(--font-display); font-size: 11vh; line-height: 1.1; text-transform: uppercase; }
-.link__handle { font-weight: 700; font-size: 4.6vh; color: var(--brand-cream); opacity: 0.85; }
-.clockbox--link { margin: 2vh 24vw 4vh; }
-.clock--link { color: var(--brand-cream); opacity: 0.55; }
-/* The host opening a half with a target: the clock reads like a set clock. */
-.link__limit { margin-left: auto; }
-.link--timed .clock--link { opacity: 1; }
-.next { background: var(--brand-yellow); color: var(--brand-ink); display: flex; align-items: center; gap: 2.2vw; padding: 0 3vw; min-width: 0; }
-.next__label { font-family: var(--font-display); font-size: 9vh; letter-spacing: 0.02em; }
-.next__photo { height: 18vh; border: 0.6vh solid var(--brand-ink); }
-.next__who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.next__who b { font-family: var(--font-display); font-weight: 400; font-size: 9.5vh; line-height: 1.05; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.next__who small { font-weight: 700; font-size: 4vh; }
-.next__min { font-family: var(--font-display); font-size: 6vh; white-space: nowrap; }
-.next__min b { font-weight: 400; font-size: 13vh; }
-.next--none { justify-content: center; background: var(--surface-dark-2); color: var(--brand-cream); }
-.next--none .next__label { font-size: 7vh; }
 
 /* ---- slides: pre-show, break, end ------------------------------------------ */
 .slide { display: grid; grid-template-columns: 60vw 1fr; animation: slide 0.45s ease-out; }

@@ -17,8 +17,11 @@ const pack: Pack = {
 const LINK = "https://inyourfacecomedy.ch/lineup/?show=comedybrew&host=harryf.cks&first=joana,nik&headliner=woocash&type=split";
 const T0 = 1_000_000;
 
+// Host spots stand in the running order since v1.5.0 (test/shows.test.ts). These tests are about the acts.
+const actsOnly = (s: State): State => s.slots.filter((x) => x.role === "host").reduce((acc, h) => reduce(acc, { type: "removeSlot", id: h.id }, 0), s);
+
 function loaded(): State {
-  return reduce(initialState(), parseLineupLink(LINK, pack)!.action, T0);
+  return actsOnly(reduce(initialState(), parseLineupLink(LINK, pack)!.action, T0));
 }
 
 describe("remote: finding an act", () => {

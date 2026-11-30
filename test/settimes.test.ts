@@ -1,6 +1,6 @@
 // Set times from the Lineup Maker link: minutes on each name, host spots (open=) and shape=double.
 import { describe, expect, test } from "bun:test";
-import { clock, hostTimer, initialState, normalize, reduce, type Action, type State } from "../src/core/state";
+import { HOST_CLOSE_MIN, initialState, normalize, reduce, type Action, type State } from "../src/core/state";
 import { parseLineupLink, type Pack } from "../src/core/lineup";
 import { slidesFor } from "../src/core/slides";
 
@@ -20,66 +20,52 @@ const pack: Pack = {
 const BASE = "https://inyourfacecomedy.ch/lineup/?show=comedybrew&host=harryf.cks&first=joana,nik&second=omar&headliner=woocash";
 const TIMED = "https://inyourfacecomedy.ch/lineup/?show=comedybrew&host=harryf.cks&first=joana:5,NIK:7&second=omar:10&headliner=woocash:20&shape=brew&start=1950&end=2200&brk=15&gap=1&open=12,10&pin=@1&want1=joana&times=1";
 const T0 = 1_000_000;
-const MIN = 60_000;
 
 const load = (link: string, from: State = initialState()) => reduce(from, parseLineupLink(link, pack)!.action, T0);
 const run = (s: State, actions: Action[], at = T0) => actions.reduce((acc, a, i) => reduce(acc, a, at + i), s);
+const acts = (s: State) => s.slots.filter((x) => x.role !== "host");
+/** Minutes of the host spots that open the halves (the closing spot left out). */
+const opens = (s: State) => s.slots.filter((x) => x.role === "host").slice(0, -1).map((x) => x.minutes);
 
 describe("minutes in the link", () => {
   test("each act's slot gets its minutes; keys match whatever their case", () => {
     const s = load(TIMED);
-    expect(s.slots.map((x) => [x.slug, x.minutes])).toEqual([
-      ["joana", 5],
-      ["nik", 7],
-      ["omar", 10],
-      ["woocash", 20],
-    ]);
-    expect(s.slots.map((x) => [x.half, x.role])).toEqual([
-      [1, "spot"],
-      [1, "spot"],
-      [2, "spot"],
-      [2, "headliner"],
-    ]);
+    expect(acts(s).map((x) => [x.slug, x.minutes])).toEqual([["joana", 5], ["nik", 7], ["omar", 10], ["woocash", 20]]);
+    expect(acts(s).map((x) => [x.half, x.role])).toEqual([[1, "spot"], [1, "spot"], [2, "spot"], [2, "headliner"]]);
   });
 
   test("percent-encoded and plain forms read the same", () => {
     const enc = `show=comedybrew&host=harryf.cks&first=${encodeURIComponent("joana:6,nik")}&second=omar&headliner=woocash&open=${encodeURIComponent("12,")}`;
     const s = load(enc);
-    expect(s.slots[0].minutes).toBe(6);
-    expect(s.hostSpots).toEqual({ 1: 12 });
+    expect(acts(s)[0].minutes).toBe(6);
+    expect(opens(s)).toEqual([12, 10]); // the blank side takes the host default
   });
 
   test("an act without an entry keeps the default for its role", () => {
     const s = load(BASE.replace("joana,", "joana:8,"));
-    expect(s.slots.map((x) => [x.slug, x.minutes])).toEqual([["joana", 8], ["nik", 5], ["omar", 5], ["woocash", 15]]);
-    expect(s.hostSpots).toEqual({});
+    expect(acts(s).map((x) => [x.slug, x.minutes])).toEqual([["joana", 8], ["nik", 5], ["omar", 5], ["woocash", 15]]);
   });
 
-  test("no minutes, or times=0, is the old behaviour", () => {
-    expect(load(BASE).slots.map((x) => x.minutes)).toEqual([5, 5, 5, 15]);
-    expect(load(`${BASE}&times=0&shape=brew`).slots.map((x) => x.minutes)).toEqual([5, 5, 5, 15]);
-    expect(load(BASE).hostSpots).toEqual({});
+  test("no minutes, or times=0: role defaults for the acts, the host default for the host spots", () => {
+    expect(acts(load(BASE)).map((x) => x.minutes)).toEqual([5, 5, 5, 15]);
+    expect(acts(load(`${BASE}&times=0&shape=brew`)).map((x) => x.minutes)).toEqual([5, 5, 5, 15]);
+    expect(opens(load(BASE))).toEqual([10, 10]);
     const a = parseLineupLink(BASE, pack)!.action;
     expect(a.acts.every((x) => x.minutes === undefined)).toBe(true);
   });
 
   test("rubbish entries are skipped, not loaded as zero", () => {
     const s = load("show=comedybrew&host=harryf.cks&first=joana:0,nik&second=omar:0.0&headliner=woocash&open=x,-3,9&mins=joana:9,@1:9");
-    expect(s.slots.map((x) => [x.slug, x.minutes])).toEqual([["joana", 5], ["nik", 5], ["omar", 5], ["woocash", 15]]);
-    expect(s.hostSpots).toEqual({});
-    expect(load(`${BASE}&open=,10`).hostSpots).toEqual({ 2: 10 });
+    expect(acts(s).map((x) => [x.slug, x.minutes])).toEqual([["joana", 5], ["nik", 5], ["omar", 5], ["woocash", 15]]);
+    expect(opens(s)).toEqual([10, 10]);
+    expect(opens(load(`${BASE}&open=,10.5`))).toEqual([10, 10.5]);
   });
 
   test("a guest keeps the plain name as typed and gets their minutes (key split at the last colon)", () => {
     const p = parseLineupLink("host=harryf.cks&lineup=nik:7,guest:Bob Smith:5,GUEST:Ann O'Neil:4", pack)!;
-    expect(p.action.acts.map((a) => [a.name, a.minutes, a.slug])).toEqual([
-      ["Nik", 7, "nik"],
-      ["Bob Smith", 5, undefined],
-      ["Ann O'Neil", 4, undefined],
-    ]);
+    expect(p.action.acts.map((a) => [a.name, a.minutes, a.slug])).toEqual([["Nik", 7, "nik"], ["Bob Smith", 5, undefined], ["Ann O'Neil", 4, undefined]]);
     expect(p.unknown).toEqual([]);
-    const s = reduce(initialState(), p.action, T0);
-    expect(s.slots.map((x) => x.minutes)).toEqual([7, 5, 4]);
+    expect(acts(reduce(initialState(), p.action, T0)).map((x) => x.minutes)).toEqual([7, 5, 4]);
   });
 
   test("a guest without minutes has the plain name and the default time; the same guest is placed once", () => {
@@ -91,104 +77,33 @@ describe("minutes in the link", () => {
   });
 });
 
-describe("host spots (@1, @2)", () => {
-  test("are kept in the state, and a new lineup without them clears them", () => {
+describe("host spots from open=", () => {
+  test("stand in the running order: one opens each half with its minutes, one closes the show", () => {
     const s = load(TIMED);
-    expect(s.hostSpots).toEqual({ 1: 12, 2: 10 });
-    expect(load(BASE, s).hostSpots).toEqual({});
+    expect(s.slots.map((x) => `${x.role === "host" ? "HOST" : x.slug} ${x.minutes} h${x.half}`)).toEqual([
+      "HOST 12 h1", "joana 5 h1", "nik 7 h1", "HOST 10 h2", "omar 10 h2", "woocash 20 h2", `HOST ${HOST_CLOSE_MIN} h2`,
+    ]);
+    expect(s.slots.find((x) => x.id === s.nextId)!.role).toBe("host");
   });
 
-  test("normalize fills hostSpots for a document saved by an older version", () => {
-    const old = structuredClone(load(TIMED)) as Partial<State>;
-    delete old.hostSpots;
-    expect(normalize(old).hostSpots).toEqual({});
-    expect(normalize({ ...old, hostSpots: "x" }).hostSpots).toEqual({});
-    expect(normalize(structuredClone(load(TIMED))).hostSpots).toEqual({ 1: 12, 2: 10 });
-    expect(initialState().hostSpots).toEqual({});
+  test("a flat show has an opening and a closing spot; its second number is not used", () => {
+    const s = load("host=harryf.cks&lineup=joana:5,nik:5&open=8,6");
+    expect(s.slots.map((x) => `${x.role === "host" ? "HOST" : x.slug} ${x.minutes}`)).toEqual(["HOST 8", "joana 5", "nik 5", `HOST ${HOST_CLOSE_MIN}`]);
   });
 
-  test("normalize fills hostOpening; a card saved by an older version has no target", () => {
-    const old = structuredClone(run(load(TIMED), [{ type: "screen", screen: "link" }])) as Partial<State>;
-    expect(old.hostOpening).toBe(true);
-    delete old.hostOpening;
+  test("a state saved by v1.4.1 (hostSpots, hostOpening, no host default) still loads", () => {
+    const old = { ...structuredClone(load(BASE)), hostSpots: { 1: 13 }, hostOpening: true } as Record<string, unknown>;
+    delete (old.defaults as Record<string, unknown>).host;
     const s = normalize(old);
-    expect(s.hostOpening).toBe(false);
-    expect(hostTimer(s)).toBeNull();
-    expect(initialState().hostOpening).toBe(false);
-  });
-
-  test("reset show keeps them; clear lineup drops them", () => {
-    const s = load(TIMED);
-    expect(run(s, [{ type: "resetShow" }]).hostSpots).toEqual({ 1: 12, 2: 10 });
-    expect(run(s, [{ type: "clearLineup" }]).hostSpots).toEqual({});
-  });
-
-  test("the host opening half 1 has a target; the clock runs ok, warn, over from when the card came up", () => {
-    const s = reduce(load(TIMED), { type: "screen", screen: "link" }, T0 + 5000);
-    const t = hostTimer(s)!;
-    expect(t).toEqual({ startedAt: T0 + 5000, limitSec: 720 });
-    expect(clock(t, s.defaults.warnSec, t.startedAt + 10 * MIN).phase).toBe("ok");
-    expect(clock(t, s.defaults.warnSec, t.startedAt + 11 * MIN + 1).phase).toBe("warn");
-    expect(clock(t, s.defaults.warnSec, t.startedAt + 12 * MIN).phase).toBe("over");
-  });
-
-  test("no target on other screens, nor between acts", () => {
-    let s = load(TIMED);
-    expect(hostTimer(s)).toBeNull(); // pre-show
-    s = run(s, [{ type: "start" }]);
-    expect(hostTimer(s)).toBeNull(); // set
-    s = run(s, [{ type: "endSet" }]);
-    expect(s.screen).toBe("link");
-    expect(hostTimer(s)).toBeNull(); // ordinary link: joana is done, nik is next
-    s = run(s, [{ type: "start" }, { type: "endSet" }]);
-    expect(hostTimer(s)).toBeNull(); // half 1 over, card still up before the break
-    s = run(s, [{ type: "screen", screen: "break" }]);
-    expect(hostTimer(s)).toBeNull();
-  });
-
-  test("the host opening half 2 has the @2 target", () => {
-    let s = run(load(TIMED), [{ type: "screen", screen: "link" }, { type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }, { type: "screen", screen: "break" }]);
-    s = reduce(s, { type: "screen", screen: "link" }, T0 + 90 * MIN);
-    expect(s.slots.find((x) => x.id === s.nextId)!.slug).toBe("omar");
-    expect(hostTimer(s)).toEqual({ startedAt: T0 + 90 * MIN, limitSec: 600 });
-    s = run(s, [{ type: "start" }, { type: "endSet" }], T0 + 100 * MIN);
-    expect(hostTimer(s)).toBeNull();
-  });
-
-  test("Host tapped during a set, or on a card that followed a set, is not an opening spot", () => {
-    // The last set of half 1 is running and Host is tapped in place of END SET.
-    let s = run(load(TIMED), [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "screen", screen: "link" }]);
-    expect(s.slots.find((x) => x.id === s.nextId)!.slug).toBe("omar");
-    expect(hostTimer(s)).toBeNull();
-    // END SET, then Host tapped again before the break.
-    s = run(load(TIMED), [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }, { type: "screen", screen: "link" }]);
-    expect(hostTimer(s)).toBeNull();
-    // After the break the Host button is the opening spot.
-    s = run(s, [{ type: "screen", screen: "break" }, { type: "screen", screen: "link" }]);
-    expect(hostTimer(s)!.limitSec).toBe(600);
-    // Tapping Host again while opening starts the target clock again; it stays a target.
-    const again = reduce(s, { type: "screen", screen: "link" }, T0 + 5 * MIN);
-    expect(hostTimer(again)).toEqual({ startedAt: T0 + 5 * MIN, limitSec: 600 });
-  });
-
-  test("picking a later act as next keeps the opening spot (the opener dropped out)", () => {
-    let s = run(load(TIMED), [{ type: "screen", screen: "link" }]);
-    s = run(s, [{ type: "setNext", id: s.slots[1].id }]);
-    expect(hostTimer(s)!.limitSec).toBe(720);
-  });
-
-  test("with no open= nothing changes; a flat show uses its first number only", () => {
-    expect(hostTimer(run(load(BASE), [{ type: "screen", screen: "link" }]))).toBeNull();
-    expect(hostTimer(run(load(BASE.replace("joana,", "joana:5,")), [{ type: "screen", screen: "link" }]))).toBeNull();
-    const flat = run(load("host=harryf.cks&lineup=joana:5,nik:5&open=8"), [{ type: "screen", screen: "link" }]);
-    expect(hostTimer(flat)!.limitSec).toBe(480);
+    expect(s.defaults.host).toBe(10);
+    expect(run(s, [{ type: "start" }]).screen).toBe("set");
   });
 });
 
 describe("shape=double", () => {
   const DOUBLE = "show=comedybrew&shape=double&first=joana:30&second=woocash:25&open=10,8";
 
-  test("four slots: X opens, Y long set, break, Y opens, X long set", () => {
+  test("four slots: X opens, Y long set, break, Y opens, X long set; no host spots", () => {
     const p = parseLineupLink(DOUBLE, pack)!;
     expect(p.action.hosts).toEqual([]);
     expect(p.action.hostSpots).toEqual({});
@@ -205,8 +120,7 @@ describe("shape=double", () => {
   });
 
   test("without minutes the openers and long sets take the role defaults", () => {
-    const s = load("shape=double&first=joana&second=woocash");
-    expect(s.slots.map((x) => x.minutes)).toEqual([5, 15, 5, 15]);
+    expect(load("shape=double&first=joana&second=woocash").slots.map((x) => x.minutes)).toEqual([5, 15, 5, 15]);
   });
 
   test("a whole double show runs slot by slot, and the slides name both people in each half", () => {
@@ -219,8 +133,7 @@ describe("shape=double", () => {
       s = run(s, [{ type: "endSet" }]);
       if (i === 1) {
         s = run(s, [{ type: "screen", screen: "break" }]);
-        const names = slidesFor(s, pack, T0).flatMap((x) => (x.kind === "person" ? [x.person.name] : []));
-        expect(names).toEqual(["Woocash", "Joana"]);
+        expect(slidesFor(s, pack, T0).flatMap((x) => (x.kind === "person" ? [x.person.name] : []))).toEqual(["Woocash", "Joana"]);
       }
     }
     expect(order).toEqual(["woocash:600", "joana:1800", "joana:480", "woocash:1500"]);
@@ -232,8 +145,8 @@ describe("shape=double", () => {
 
   test("double with a host, or without exactly one act each side, is read as an ordinary lineup", () => {
     const s = load("shape=double&host=harryf.cks&first=joana:30&second=woocash&open=10");
-    expect(s.slots.map((x) => x.slug)).toEqual(["joana", "woocash"]);
-    expect(s.hostSpots).toEqual({ 1: 10 });
+    expect(acts(s).map((x) => x.slug)).toEqual(["joana", "woocash"]);
+    expect(opens(s)).toEqual([10, 10]);
     expect(load("shape=double&first=joana,nik&second=woocash").slots.length).toBe(3);
   });
 });

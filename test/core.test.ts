@@ -18,9 +18,12 @@ const pack: Pack = {
 const LINK = "https://inyourfacecomedy.ch/lineup/?show=comedybrew&host=harryf.cks&first=joana,nik&second=omar&headliner=woocash&type=split";
 const T0 = 1_000_000;
 
+// Host spots stand in the running order since v1.5.0 (test/shows.test.ts). These tests are about the acts.
+const actsOnly = (s: State): State => s.slots.filter((x) => x.role === "host").reduce((acc, h) => reduce(acc, { type: "removeSlot", id: h.id }, 0), s);
+
 function loaded(): State {
   const parsed = parseLineupLink(LINK, pack)!;
-  return reduce(initialState(), parsed.action, T0);
+  return actsOnly(reduce(initialState(), parsed.action, T0));
 }
 
 describe("lineup link (C3)", () => {
@@ -158,7 +161,7 @@ describe("running a show", () => {
     s = reduce(s, { type: "moveSlot", id: "s1", dir: 1 }, T0); // crosses the interval
     expect(s.slots.find((x) => x.id === "s1")!.half).toBe(2);
     s = reduce(s, { type: "removeSlot", id: "s2" }, T0);
-    expect(s.slots.map((x) => x.id)).toEqual(["s1", "s3", "s4", "s5"]);
+    expect(s.slots.map((x) => x.name)).toEqual(["Joana B", "Omar", "Woocash", "Walk In"]);
     expect(s.nextId).toBe("s1");
   });
 });

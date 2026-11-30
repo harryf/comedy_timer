@@ -3,14 +3,15 @@
 // a limit, so nothing has to tick in step.
 
 export type Person = { slug?: string; name: string; handle: string; photo?: string };
-export type Role = "spot" | "headliner";
+/** `host` is a host spot in the running order: timed and started like a set, never shown as an act on the room slides. */
+export type Role = "spot" | "headliner" | "host";
 export type Slot = Person & { id: string; minutes: number; role: Role; half: 1 | 2; done: boolean };
 export type Screen = "idle" | "start" | "set" | "link" | "break" | "end";
 
-/** Minutes for the host spot that opens half 1 and half 2, when the lineup link gave them. */
+/** Minutes for the host spot that opens half 1 and half 2, when the lineup link gave them. Only carried by loadLineup. */
 export type HostSpots = { 1?: number; 2?: number };
 
-export type Defaults = { spot: number; headliner: number; basic: number; warnSec: number };
+export type Defaults = { spot: number; headliner: number; host: number; basic: number; warnSec: number };
 
 export type State = {
   show: { slug: string; name: string };
@@ -30,10 +31,6 @@ export type State = {
   seenAtBreak: string[];
   /** When true, a tap on the tablet shows start, end set and screen buttons. Off by default: the audience can reach the tablet. */
   localControl: boolean;
-  /** Target minutes for the host's opening spot of each half. Empty when the link carried no set times. */
-  hostSpots: HostSpots;
-  /** True when the host card was put up by hand (the Host button), false when it followed a set. Only a card put up by hand can be an opening spot. */
-  hostOpening: boolean;
 };
 
 export type Action =
@@ -63,7 +60,9 @@ export type Action =
   | { type: "setLocalControl"; on: boolean }
   | { type: "setDefaults"; defaults: Partial<Defaults>; apply?: boolean };
 
-export const DEFAULTS: Defaults = { spot: 5, headliner: 15, basic: 5, warnSec: 60 };
+export const DEFAULTS: Defaults = { spot: 5, headliner: 15, host: 10, basic: 5, warnSec: 60 };
+/** The host's goodbye at the end of the show. The link carries no time for it. */
+export const HOST_CLOSE_MIN = 2;
 
 export function initialState(): State {
   return {
@@ -79,8 +78,6 @@ export function initialState(): State {
     seq: 0,
     seenAtBreak: [],
     localControl: false,
-    hostSpots: {},
-    hostOpening: false,
   };
 }
 
@@ -95,8 +92,6 @@ export function normalize(raw: unknown): State {
   if (!Array.isArray(s.slots)) s.slots = [];
   if (!Array.isArray(s.seenAtBreak)) s.seenAtBreak = [];
   s.localControl = s.localControl === true;
-  s.hostSpots = cleanHostSpots(s.hostSpots);
-  s.hostOpening = s.hostOpening === true;
   return s;
 }
 
@@ -112,26 +107,11 @@ function cleanHostSpots(raw: unknown): HostSpots {
   return out;
 }
 
-/**
- * The host's clock when they open a half: the host card was put up by hand and nobody in the
- * next act's half has been on (an opener who dropped out and was skipped changes nothing). Null between acts (the card that
- * follows a set, also the last set before the break) and when the link gave no host spot
- * time; the host card then shows its plain count as before.
- */
-export function hostTimer(s: State): { startedAt: number; limitSec: number } | null {
-  if (s.screen !== "link" || !s.hostOpening) return null;
-  const next = s.slots.find((x) => x.id === s.nextId);
-  if (!next) return null;
-  const half = s.slots.filter((x) => x.half === next.half);
-  if (half.some((x) => x.done)) return null;
-  const minutes = s.hostSpots[next.half];
-  return minutes ? { startedAt: s.screenSince, limitSec: Math.round(minutes * 60) } : null;
-}
-
-/** Minutes of the host spot a tap on Host would start now, or null when the card would be a plain count. */
-export function hostSpotAhead(s: State): number | null {
-  const t = hostTimer(reduce(s, { type: "screen", screen: "link" }, 0));
-  return t ? t.limitSec / 60 : null;
+/** What a host spot is in the running order, from where it stands: it opens a half or closes the show. */
+export function hostSpotLabel(s: State, x: Slot): string {
+  const firstOfHalf = s.slots.find((y) => y.half === x.half)?.id === x.id;
+  if (!firstOfHalf && s.slots.at(-1)?.id === x.id) return "Host closes";
+  return x.half === 2 ? "Host, second half" : "Host opens";
 }
 
 /** The first act that has not been on yet, looking after `afterId` first, then from the top. */
@@ -153,20 +133,28 @@ export function reduce(prev: State, a: Action, now: number): State {
   const go = (screen: Screen) => {
     s.screen = screen;
     s.screenSince = now;
-    s.hostOpening = false;
   };
 
   switch (a.type) {
     case "loadLineup": {
       s.show = { ...a.show };
       s.hosts = a.hosts.map((h) => ({ ...h }));
-      s.slots = a.acts.map((p) => ({
+      const acts: Slot[] = a.acts.map((p) => ({
         ...p,
         id: `s${++s.seq}`,
         minutes: p.minutes !== undefined && p.minutes > 0 ? clampMin(p.minutes) : p.role === "headliner" ? s.defaults.headliner : s.defaults.spot,
         done: false,
       }));
-      s.hostSpots = cleanHostSpots(a.hostSpots);
+      // With a host, their spots stand in the running order: one opens each half, one closes the show.
+      const spots = cleanHostSpots(a.hostSpots);
+      const hostSlot = (half: 1 | 2, minutes: number): Slot => ({ id: `s${++s.seq}`, name: "Host", handle: "", minutes: clampMin(minutes), role: "host", half, done: false });
+      s.slots = [];
+      for (const half of [1, 2] as const) {
+        const inHalf = acts.filter((x) => x.half === half);
+        if (inHalf.length && s.hosts.length) s.slots.push(hostSlot(half, spots[half] ?? s.defaults.host));
+        s.slots.push(...inHalf);
+      }
+      if (acts.length && s.hosts.length) s.slots.push(hostSlot(acts.at(-1)!.half, HOST_CLOSE_MIN));
       s.onStage = null;
       s.timer = null;
       s.seenAtBreak = [];
@@ -220,12 +208,7 @@ export function reduce(prev: State, a: Action, now: number): State {
       if (s.screen === "set") finishCurrent();
       if (!slot(s.nextId) || slot(s.nextId)!.done) s.nextId = firstOpen(s.slots);
       if (a.screen === "break") s.seenAtBreak = s.slots.filter((x) => x.done).map((x) => x.id);
-      // The Host button opens a half only from pre-show, break, end or idle. Tapped during a set,
-      // or on a card that followed a set, it is the host between acts: no target. Tapped again on
-      // an opening card it starts that target again.
-      const opening = a.screen === "link" && (prev.screen === "link" ? prev.hostOpening : prev.screen !== "set");
       go(a.screen);
-      s.hostOpening = opening;
       return s;
     }
     case "setNext": {
@@ -272,18 +255,22 @@ export function reduce(prev: State, a: Action, now: number): State {
         half: lastHalf,
         done: false,
       };
-      // Once the show runs, a drop-in joins the half now running, before its closer (after a
-      // closer who is on or done). Before the show an added act goes to the end.
+      // Once the show runs, a drop-in joins the half now running, before its last act (after a
+      // last act who is on or done). Before the show an added act goes to the end, ahead of the
+      // host's closing spot. Host spots are never the "last act".
       const here = slot(s.onStage) ?? slot(s.nextId);
+      let at = s.slots.length;
       if (here && (s.onStage || s.slots.some((x) => x.done))) {
-        const closer = s.slots.filter((x) => x.half === here.half).at(-1)!;
-        const past = closer.done || closer.id === s.onStage;
         added.half = here.half;
-        s.slots.splice(s.slots.indexOf(closer) + (past ? 1 : 0), 0, added);
-        if (!past && s.nextId === closer.id) s.nextId = added.id;
-      } else {
-        s.slots.push(added);
+        const closer = s.slots.filter((x) => x.half === here.half && x.role !== "host").at(-1);
+        at = closer ? s.slots.indexOf(closer) + (closer.done || closer.id === s.onStage ? 1 : 0) : s.slots.indexOf(here) + 1;
+      } else if (s.slots.length > 1 && s.slots.at(-1)!.role === "host") {
+        at = s.slots.length - 1;
       }
+      const after = s.slots[at];
+      s.slots.splice(at, 0, added);
+      // Slotted in right before whoever was next: the drop-in is next.
+      if (after && s.nextId === after.id && s.slots.some((x) => x.done || x.id === s.onStage)) s.nextId = added.id;
       if (!slot(s.nextId)) s.nextId = firstOpen(s.slots, s.onStage);
       return s;
     }
@@ -325,11 +312,12 @@ export function reduce(prev: State, a: Action, now: number): State {
       const d = a.defaults;
       if (d.spot !== undefined) s.defaults.spot = clampMin(d.spot);
       if (d.headliner !== undefined) s.defaults.headliner = clampMin(d.headliner);
+      if (d.host !== undefined) s.defaults.host = clampMin(d.host);
       if (d.basic !== undefined) s.defaults.basic = clampMin(d.basic);
       if (d.warnSec !== undefined) s.defaults.warnSec = Math.max(0, Math.round(d.warnSec));
       if (a.apply) {
         for (const x of s.slots) {
-          if (x.done || x.id === s.onStage) continue;
+          if (x.done || x.id === s.onStage || x.role === "host") continue;
           x.minutes = x.role === "headliner" ? s.defaults.headliner : s.defaults.spot;
         }
       }

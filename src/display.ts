@@ -3,7 +3,7 @@
 // in the corner opens the settings drawer; with local control on, a tap brings
 // up start, end set and screen buttons.
 
-import { clock, hostTimer, mmss, minutesLabel, type Action, type Person, type Screen, type State } from "./core/state";
+import { clock, mmss, minutesLabel, type Action, type Person, type Screen, type State } from "./core/state";
 import type { Pack, PackEvent, PackShow } from "./core/lineup";
 import { HOLD_MS, SLIDE_MS, slidesFor, type Slide } from "./core/slides";
 import { Sync } from "./sync";
@@ -96,15 +96,23 @@ const hostNames = (s: State) => s.hosts.map((h) => h.name).join(" & ");
 const hostHandles = (s: State) => s.hosts.map((h) => at(h.handle)).filter(Boolean).join("  ");
 const slotById = (s: State, id: string | null) => s.slots.find((x) => x.id === id) ?? null;
 
+/** Who the host card and a host spot name: the host or hosts, or the show when the lineup has no host (a double bill). */
+function hostWho(s: State): string {
+  if (!s.hosts.length) return `<div class="set__name">${esc(s.show.name || SITE_LABEL)}</div>`;
+  return `<div class="eyebrow">${s.hosts.length > 1 ? "Your hosts" : "Your host"}</div>
+        <div class="set__name">${esc(hostNames(s))}</div><div class="set__handle">${esc(hostHandles(s))}</div>`;
+}
+
 function setScreen(s: State): string {
   const act = slotById(s, s.onStage);
   const mins = minutesLabel(s.timer!.limitSec / 60);
+  const host = act?.role === "host";
   return `
-  <section class="set">
+  <section class="set${host ? " set--host" : ""}">
     <header class="set__head">
       <img class="set__logo" src="/logo.png" alt="">
       <div class="set__who">
-        ${act ? `<div class="set__name">${esc(act.name)}</div><div class="set__handle">${esc(at(act.handle))}</div>` : `<div class="set__name set__name--plain">${SITE_LABEL}</div>`}
+        ${host ? hostWho(s) : act ? `<div class="set__name">${esc(act.name)}</div><div class="set__handle">${esc(at(act.handle))}</div>` : `<div class="set__name set__name--plain">${SITE_LABEL}</div>`}
       </div>
       <div class="set__limit"><b>${mins}</b><span>MIN</span><em id="over"></em></div>
     </header>
@@ -113,27 +121,16 @@ function setScreen(s: State): string {
   </section>`;
 }
 
+/** The host between acts: the same card as a set, with a plain count and no target. The next act is never shown. */
 function linkScreen(s: State): string {
-  // The host opening a half has a target, shown like a set's; between acts the card is a plain count.
-  const spot = hostTimer(s);
   return `
-  <section class="link${spot ? " link--timed" : ""}">
-    <header class="link__head">
-      <img class="link__logo" src="/logo.png" alt="">
-      ${
-        s.hosts.length
-          ? `<div>
-        <div class="eyebrow">${s.hosts.length > 1 ? "Your hosts" : "Your host"}</div>
-        <div class="link__name">${esc(hostNames(s))}</div>
-        <div class="link__handle">${esc(hostHandles(s))}</div>
-      </div>`
-          : // No host (a double bill): the card between sets carries the show, not a "Host" nobody is.
-            `<div><div class="link__name">${esc(s.show.name || SITE_LABEL)}</div></div>`
-      }
-      ${spot ? `<div class="set__limit link__limit"><b>${minutesLabel(spot.limitSec / 60)}</b><span>MIN</span><em id="over"></em></div>` : ""}
+  <section class="set set--host">
+    <header class="set__head">
+      <img class="set__logo" src="/logo.png" alt="">
+      <div class="set__who">${hostWho(s)}</div>
     </header>
-    <div class="clockbox clockbox--link"><div class="clock clock--link" id="clock"></div></div>
-    <footer class="next next--none"><span class="next__label">${SITE_LABEL}</span></footer>
+    <div class="clockbox"><div class="clock" id="clock"></div></div>
+    <div></div>
   </section>`;
 }
 
@@ -246,9 +243,12 @@ function stripHtml(s: State): string {
   const running = s.screen === "set" && s.timer;
   const next = s.slots.find((x) => x.id === s.nextId) ?? null;
   const hasLineup = s.slots.length > 0;
-  const big = running
+  const onNow = s.slots.find((x) => x.id === s.onStage);
+  const named = (x: { role: string; name: string }) => (x.role === "host" ? "Host" : x.name);
+  // While the host is on, the button already offers the next act: starting them ends the host spot.
+  const big = running && !(onNow?.role === "host" && next)
     ? `<button class="strip__big strip__big--end" data-do="end"><b>${hasLineup ? "END SET" : "STOP"}</b></button><button class="strip__btn" data-do="restart">Restart 0:00</button>`
-    : `<button class="strip__big" data-do="${next ? "start" : "start-plain"}"><b>START</b><span>${next ? `${esc(next.name)} · ${minutesLabel(next.minutes)} min` : `Timer · ${minutesLabel(s.defaults.basic)} min`}</span></button>`;
+    : `<button class="strip__big" data-do="${next ? "start" : "start-plain"}"><b>START</b><span>${next ? `${esc(named(next))} · ${minutesLabel(next.minutes)} min` : `Timer · ${minutesLabel(s.defaults.basic)} min`}</span></button>`;
   const scr = (id: Exclude<Screen, "set">, label: string) => `<button class="strip__btn${s.screen === id ? " on" : ""}" data-do="screen" data-v="${id}">${label}</button>`;
   return `${big}${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", "Host") : scr("idle", "Logo")}${
     undo && undo.until > Date.now() ? `<button class="strip__btn strip__btn--undo" data-do="undo">Undo</button>` : ""
@@ -410,14 +410,13 @@ function frame() {
   if (holdEl) holdEl.textContent = deck.holdUntil > Date.now() ? `holding ${Math.ceil((deck.holdUntil - Date.now()) / 1000)} s` : "";
 
   const clockEl = document.getElementById("clock");
-  // A set's clock, or the host's when they open a half with a target from the lineup link.
-  const timed = screen === "set" ? s.timer : screen === "link" ? hostTimer(s) : null;
+  const timed = screen === "set" ? s.timer : null;
   if (timed && clockEl) {
     const c = clock(timed, s.defaults.warnSec, now);
     const text = mmss(c.elapsedSec);
     // Size for the longest value this set should reach, so the digits do not jump.
     const shape = Math.max(timed.limitSec, c.elapsedSec) >= 600 ? "00:00" : "0:00";
-    paintClock(clockEl, text, shape, screen === "set" ? 1.3 : 1);
+    paintClock(clockEl, text, shape, 1.3);
     document.body.dataset.phase = c.phase;
     flashEl.classList.toggle("on", c.flash);
     const bar = document.getElementById("bar");
@@ -428,7 +427,7 @@ function frame() {
     flashEl.classList.remove("on");
     if (clockEl && (screen === "link" || screen === "break")) {
       const text = mmss((now - s.screenSince) / 1000);
-      if (screen === "link") paintClock(clockEl, text, text.length > 4 ? "00:00" : "0:00", 1);
+      if (screen === "link") paintClock(clockEl, text, text.length > 4 ? "00:00" : "0:00", 1.3);
       else clockEl.textContent = text;
     }
   }

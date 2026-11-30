@@ -1,7 +1,8 @@
-// Changes after walking the four show shapes through the timer (30 Nov 2026).
+// How a night runs since v1.5.0: host spots are rows in the running order, started and ended like sets.
 import { describe, expect, test } from "bun:test";
-import { clock, hostSpotAhead, hostTimer, initialState, reduce, type Action, type State } from "../src/core/state";
+import { clock, hostSpotLabel, initialState, reduce, type Action, type State } from "../src/core/state";
 import { parseLineupLink, type Pack } from "../src/core/lineup";
+import { slidesFor } from "../src/core/slides";
 
 const pack: Pack = {
   built: "test",
@@ -13,61 +14,92 @@ const BREW = "host=harry&first=a1:7,a2:5,a3:7&second=b1:10,b2:15&shape=brew&open
 const T0 = 1_000_000;
 const load = (link: string) => reduce(initialState(), parseLineupLink(link, pack)!.action, T0);
 const run = (s: State, actions: Action[]) => actions.reduce((acc, a, i) => reduce(acc, a, T0 + i), s);
-const order = (s: State) => s.slots.map((x) => `${x.name}${x.half}`).join(" ");
+const order = (s: State) => s.slots.map((x) => `${x.role === "host" ? "HOST" : x.name}${x.half}`).join(" ");
+const next = (s: State) => s.slots.find((x) => x.id === s.nextId);
+const on = (s: State) => s.slots.find((x) => x.id === s.onStage);
+const people = (s: State) => slidesFor(s, pack, T0).flatMap((x) => (x.kind === "person" ? [`${x.role}:${x.person.name}`] : []));
 
-describe("host spot", () => {
-  test("the target survives an opener who is skipped by picking the next name", () => {
-    let s = run(load(BREW), [{ type: "screen", screen: "link" }]);
-    s = run(s, [{ type: "setNext", id: s.slots[1].id }]);
-    expect(hostTimer(s)!.limitSec).toBe(780);
+describe("host spots in the running order", () => {
+  test("a whole night: host opens, acts, break, host, acts, host closes", () => {
+    let s = load(BREW);
+    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 B22 HOST2");
+    expect(s.slots.filter((x) => x.role === "host").map((x) => hostSpotLabel(s, x))).toEqual(["Host opens", "Host, second half", "Host closes"]);
+    s = run(s, [{ type: "start" }]);
+    expect(on(s)!.role).toBe("host");
+    expect(s.timer!.limitSec).toBe(780);
+    expect(next(s)!.name).toBe("A1");
+    // Starting the first act ends the host spot: one tap, no END SET in between.
+    s = run(s, [{ type: "start" }]);
+    expect(on(s)!.name).toBe("A1");
+    expect(s.slots[0].done).toBe(true);
+    s = run(s, [{ type: "endSet" }, { type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
+    expect(s.screen).toBe("link");
+    expect(hostSpotLabel(s, next(s)!)).toBe("Host, second half");
+    s = run(s, [{ type: "screen", screen: "break" }]);
+    expect(people(s)).toEqual(["act:A1", "act:A2", "act:A3", "host:HARRY"]);
+    s = run(s, [{ type: "start" }]);
+    expect(s.timer!.limitSec).toBe(720);
+    s = run(s, [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
+    expect(hostSpotLabel(s, next(s)!)).toBe("Host closes");
+    s = run(s, [{ type: "start" }, { type: "endSet" }]);
+    expect(s.nextId).toBeNull();
+    s = run(s, [{ type: "screen", screen: "end" }]);
+    expect(people(s)).toEqual(["act:B1", "act:B2", "host:HARRY"]);
   });
 
-  test("hostSpotAhead says what the Host button would start: the target when it opens a half, else nothing", () => {
+  test("a host spot is retimed, removed and reset like any row; Apply defaults leaves it alone", () => {
     let s = load(BREW);
-    expect(hostSpotAhead(s)).toBe(13);
-    s = run(s, [{ type: "screen", screen: "link" }]);
-    expect(hostSpotAhead(s)).toBe(13); // already up: a second tap starts it again
-    s = run(s, [{ type: "start" }]);
-    expect(hostSpotAhead(s)).toBeNull();
-    s = run(s, [{ type: "endSet" }]);
-    expect(hostSpotAhead(s)).toBeNull();
-    s = run(s, [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }, { type: "screen", screen: "break" }]);
-    expect(hostSpotAhead(s)).toBe(12);
-    expect(hostSpotAhead(load("host=harry&first=a1,a2"))).toBeNull();
+    const open = s.slots[0];
+    s = run(s, [{ type: "setMinutes", id: open.id, minutes: 9 }, { type: "setDefaults", defaults: {}, apply: true }]);
+    expect(s.slots[0].minutes).toBe(9);
+    expect(s.slots[1].minutes).toBe(5);
+    s = run(s, [{ type: "start" }, { type: "resetShow" }]);
+    expect(s.slots[0]).toMatchObject({ role: "host", minutes: 9, done: false });
+    s = run(s, [{ type: "removeSlot", id: open.id }]);
+    expect(order(s)).toBe("A11 A21 A31 HOST2 B12 B22 HOST2");
+    expect(next(s)!.name).toBe("A1");
+  });
+
+  test("no host, no host spots; a lineup built by hand has none either", () => {
+    expect(order(load("first=a1&second=b1"))).toBe("A11 B12");
+    const s = run(initialState(), [{ type: "addSlot", name: "X", handle: "" }, { type: "addSlot", name: "Y", handle: "" }]);
+    expect(s.slots.map((x) => x.name)).toEqual(["X", "Y"]);
   });
 });
 
 describe("a drop-in", () => {
-  test("before the show starts an added act goes to the end, so a lineup built by hand keeps its order", () => {
+  test("before the show starts an added act goes to the end, ahead of the host's closing spot", () => {
     const s = run(load(BREW), [{ type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("A11 A21 A31 B12 B22 Walk In2");
+    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 B22 Walk In2 HOST2");
+    expect(next(s)!.role).toBe("host");
   });
 
-  test("once the show runs, goes into the half now running, before its closer", () => {
-    let s = run(load(BREW), [{ type: "start" }, { type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("A11 A21 Walk In1 A31 B12 B22");
-    expect(s.slots[2].minutes).toBe(5);
-    expect(s.slots.find((x) => x.id === s.nextId)!.name).toBe("A2");
+  test("during the host's opening spot, goes into the first half before its last act", () => {
+    const s = run(load(BREW), [{ type: "start" }, { type: "addSlot", name: "Walk In", handle: "" }]);
+    expect(order(s)).toBe("HOST1 A11 A21 Walk In1 A31 HOST2 B12 B22 HOST2");
+    expect(s.slots[3].minutes).toBe(5);
+    expect(next(s)!.name).toBe("A1");
   });
 
-  test("added while the closer is next: the drop-in goes before the closer and is next", () => {
-    let s = run(load(BREW), [{ type: "start" }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
-    expect(s.slots.find((x) => x.id === s.nextId)!.name).toBe("A3");
+  test("added while the last act of the half is next: the drop-in goes before them and is next", () => {
+    let s = load(BREW);
+    s = run(s, [{ type: "start", id: s.slots[1].id }, { type: "endSet" }, { type: "start" }, { type: "endSet" }]);
+    expect(next(s)!.name).toBe("A3");
     s = run(s, [{ type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("A11 A21 Walk In1 A31 B12 B22");
-    expect(s.slots.find((x) => x.id === s.nextId)!.name).toBe("Walk In");
+    expect(order(s)).toBe("HOST1 A11 A21 Walk In1 A31 HOST2 B12 B22 HOST2");
+    expect(next(s)!.name).toBe("Walk In");
   });
 
-  test("added while the closer of the half is on stage: goes after them, same half", () => {
+  test("added while the last act of the half is on stage: goes after them, same half, and is next", () => {
     let s = load(BREW);
-    s = run(s, [{ type: "start", id: s.slots[0].id }, { type: "start", id: s.slots[2].id }, { type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("A11 A21 A31 Walk In1 B12 B22");
+    s = run(s, [{ type: "start", id: s.slots[1].id }, { type: "start", id: s.slots[3].id }, { type: "addSlot", name: "Walk In", handle: "" }]);
+    expect(order(s)).toBe("HOST1 A11 A21 A31 Walk In1 HOST2 B12 B22 HOST2");
   });
 
-  test("added in the second half: before the closer of the show", () => {
+  test("added in the second half: before the last act of the show", () => {
     let s = load(BREW);
-    s = run(s, [{ type: "start", id: s.slots[3].id }, { type: "addSlot", name: "Walk In", handle: "" }]);
-    expect(order(s)).toBe("A11 A21 A31 B12 Walk In2 B22");
+    s = run(s, [{ type: "start", id: s.slots[5].id }, { type: "addSlot", name: "Walk In", handle: "" }]);
+    expect(order(s)).toBe("HOST1 A11 A21 A31 HOST2 B12 Walk In2 B22 HOST2");
   });
 });
 

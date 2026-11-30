@@ -48,11 +48,13 @@ export function nextShows(events: PackEvent[], now: number, count: number): Pack
   return out;
 }
 
+/** The acts: host spots are in the running order too, but the host has their own slide. */
+const acts = (s: State) => s.slots.filter((x) => x.role !== "host");
 const hasInterval = (s: State) => s.slots.some((x) => x.half === 2);
 
 /** Acts for the break: the first half. Without an interval in the lineup, whoever has been on so far. */
 export function actsBeforeBreak(s: State): Slot[] {
-  return hasInterval(s) ? s.slots.filter((x) => x.half === 1) : s.slots.filter((x) => x.done);
+  return hasInterval(s) ? acts(s).filter((x) => x.half === 1) : acts(s).filter((x) => x.done);
 }
 
 /**
@@ -60,10 +62,10 @@ export function actsBeforeBreak(s: State): Slot[] {
  * after an unplanned break (the ones not shown then), and everyone when the show ran straight through.
  */
 export function actsSinceBreak(s: State): Slot[] {
-  if (hasInterval(s)) return s.slots.filter((x) => x.half === 2);
+  if (hasInterval(s)) return acts(s).filter((x) => x.half === 2);
   const before = new Set(s.seenAtBreak);
-  const after = s.slots.filter((x) => !before.has(x.id));
-  return after.length ? after : s.slots;
+  const after = acts(s).filter((x) => !before.has(x.id));
+  return after.length ? after : acts(s);
 }
 
 export function slidesFor(s: State, pack: Pack, now: number): Slide[] {

@@ -26,8 +26,11 @@ h2 small { display: block; letter-spacing: 0; text-transform: none; font-weight:
 .status[data-phase="warn"] span { color: var(--brand-yellow); }
 .status[data-phase="over"] { background: var(--brand-red-deep); border-color: var(--brand-red-glow); }
 
-.big { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 31vh; border-radius: 22px; padding: 16px; }
-.big b { font-family: var(--font-display); font-weight: 400; font-size: clamp(54px, 17vw, 92px); line-height: 1; letter-spacing: 0.01em; }
+.big { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 19vh; border-radius: 22px; padding: 10px 16px; }
+/* Status and the big button stay on screen while the lineup scrolls under them. */
+.pin { position: sticky; top: 64px; z-index: 2; background: var(--brand-ink); padding-bottom: 10px; margin-bottom: 2px; }
+.slot--host .slot__main b { color: var(--brand-yellow); }
+.big b { font-family: var(--font-display); font-weight: 400; font-size: clamp(46px, 14vw, 76px); line-height: 1; letter-spacing: 0.01em; }
 .big span { font-weight: 700; font-size: 20px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .big--start { background: var(--brand-yellow); color: var(--brand-ink); }
 .big--end { background: var(--brand-red); color: #fff; }

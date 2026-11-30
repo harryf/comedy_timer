@@ -1,7 +1,7 @@
 // The host's phone page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
 
-import { clock, hostSpotAhead, hostTimer, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
+import { clock, hostSpotLabel, mmss, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith } from "./sync";
 import { at, esc, versionLine, type Version } from "./ui";
@@ -84,6 +84,8 @@ async function act(action: Action, label = UNDOABLE[action.type]) {
 }
 
 const slotOf = (s: State, id: string | null) => s.slots.find((x) => x.id === id) ?? null;
+/** A row's name on this page: the act, or which host spot it is. */
+const label = (s: State, x: Slot) => (x.role === "host" ? hostSpotLabel(s, x) : x.name);
 
 // ---- views -----------------------------------------------------------------
 
@@ -91,7 +93,7 @@ function statusLine(s: State): string {
   const cur = slotOf(s, s.onStage);
   switch (s.screen) {
     case "set":
-      return cur ? esc(cur.name) : "Timer";
+      return cur ? esc(label(s, cur)) : "Timer";
     case "link":
       return "Host card";
     case "start":
@@ -110,11 +112,13 @@ function liveView(s: State): string {
   const next = slotOf(s, s.nextId);
   const hasLineup = s.slots.length > 0;
 
+  // While the host is on, the button already offers the next act: starting them ends the host spot.
+  const cur = slotOf(s, s.onStage);
   let big = "";
-  if (running) {
+  if (running && !(cur?.role === "host" && next)) {
     big = `<button class="big big--end" data-do="end"><b>${hasLineup ? "END SET" : "STOP"}</b><span>${hasLineup ? "back to host card" : "back to logo"}</span></button>`;
   } else if (next) {
-    big = `<button class="big big--start" data-do="start"><b>START</b><span>${esc(next.name)} · ${minutesLabel(next.minutes)} min</span></button>`;
+    big = `<button class="big big--start" data-do="start"><b>START</b><span>${esc(label(s, next))} · ${minutesLabel(next.minutes)} min</span></button>`;
   } else {
     big = `<button class="big big--start" data-do="start-plain"><b>START TIMER</b><span>${minutesLabel(s.defaults.basic)} min${hasLineup ? " · all acts done" : ""}</span></button>`;
   }
@@ -131,12 +135,10 @@ function liveView(s: State): string {
           .join("")}<span class="chips__unit">min</span></div>`
       : "";
 
-  // The host spot a tap on Host would start, so the host sees their minutes before walking on.
-  const ahead = hostSpotAhead(s);
   const scr = (id: Exclude<Screen, "set">, label: string) =>
     `<button class="btn btn--screen${s.screen === id ? " btn--on" : ""}" data-do="screen" data-v="${id}">${label}</button>`;
   const screens = `<h2>Tablet screen</h2><div class="row row--${hasLineup ? 4 : 4}">
-      ${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", ahead ? `Host<br><small>${minutesLabel(ahead)} min</small>` : "Host") : scr("idle", "Logo")}
+      ${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", "Host") : scr("idle", "Logo")}
     </div>`;
 
   let list = "";
@@ -147,10 +149,10 @@ function liveView(s: State): string {
         const state = x.id === s.onStage ? "on" : x.id === s.nextId && !running ? "next" : x.id === s.nextId ? "next" : x.done ? "done" : "";
         const divider = x.half !== half && half !== 0 ? `<li class="interval">Interval</li>` : "";
         half = x.half;
-        return `${divider}<li class="slot slot--${state}">
+        return `${divider}<li class="slot slot--${state}${x.role === "host" ? " slot--host" : ""}">
           <button class="slot__main" data-do="next" data-v="${x.id}">
             <i class="slot__mark">${state === "on" ? "ON" : state === "next" ? "NEXT" : x.done ? "✓" : ""}</i>
-            <span><b>${esc(x.name)}${x.role === "headliner" ? " ★" : ""}</b><small>${esc(at(x.handle))}</small></span>
+            <span><b>${esc(label(s, x))}${x.role === "headliner" ? " ★" : ""}</b><small>${esc(x.role === "host" ? s.hosts.map((h) => h.name).join(" & ") : at(x.handle))}</small></span>
           </button>
           <button class="slot__min" data-do="sheet" data-v="${x.id}"><b>${minutesLabel(x.minutes)}</b> min</button>
         </li>`;
@@ -165,11 +167,13 @@ function liveView(s: State): string {
   }
 
   return `
-    <section class="status" id="status">
-      <small>On the tablet</small>
-      <div class="status__row"><b>${statusLine(s)}</b><span id="mirror"></span></div>
-    </section>
-    ${big}
+    <div class="pin">
+      <section class="status" id="status">
+        <small>On the tablet</small>
+        <div class="status__row"><b>${statusLine(s)}</b><span id="mirror"></span></div>
+      </section>
+      ${big}
+    </div>
     ${tools}
     ${screens}
     ${list}`;
@@ -199,6 +203,7 @@ function setupView(s: State): string {
     <h2>Default set times</h2>
     ${stepper("spot", s.defaults.spot, "Spot")}
     ${stepper("headliner", s.defaults.headliner, "Headliner ★")}
+    ${stepper("host", s.defaults.host, "Host spot")}
     ${stepper("basic", s.defaults.basic, "Plain timer")}
     <button class="btn" data-do="applydefaults">Apply to acts still to come</button>
 
@@ -257,17 +262,21 @@ function sheetView(s: State): string {
   if (!x) return "";
   const on = x.id === s.onStage;
   return `<div class="sheet" data-do="closesheet"><div class="sheet__card">
-    <h2>${esc(x.name)}</h2>
+    <h2>${esc(label(s, x))}</h2>
     <div class="step step--big"><button class="btn" data-do="min" data-v="-1">−</button><output>${minutesLabel(x.minutes)} min</output><button class="btn" data-do="min" data-v="1">+</button></div>
     <div class="chips">${[3, 5, 7, 10, 12, 15, 20]
       .map((m) => `<button class="chip${x.minutes === m ? " chip--on" : ""}" data-do="minset" data-v="${m}">${m}</button>`)
       .join("")}</div>
-    <label class="field"><span>Name</span><input id="editname" value="${esc(x.name)}"></label>
+    ${
+      x.role === "host"
+        ? ""
+        : `<label class="field"><span>Name</span><input id="editname" value="${esc(x.name)}"></label>
     <label class="field"><span>Instagram</span><input id="edithandle" value="${esc(x.handle)}" autocapitalize="off"></label>
     <div class="row row--2">
       <button class="btn" data-do="savename">Save name</button>
       <button class="btn${x.role === "headliner" ? " btn--on" : ""}" data-do="role">★ Headliner</button>
-    </div>
+    </div>`
+    }
     <div class="row row--3">
       <button class="btn" data-do="move" data-v="-1">↑ Earlier</button>
       <button class="btn" data-do="move" data-v="1">↓ Later</button>
@@ -312,8 +321,7 @@ function tick() {
   const mirror = document.getElementById("mirror");
   const status = document.getElementById("status");
   if (mirror && status) {
-    // A set's clock, or the host's when they open a half with a target from the lineup link.
-    const timed = s.screen === "set" ? s.timer : hostTimer(s);
+    const timed = s.screen === "set" ? s.timer : null;
     if (timed) {
       const c = clock(timed, s.defaults.warnSec, sync.now());
       mirror.textContent = `${mmss(c.elapsedSec)} / ${minutesLabel(timed.limitSec / 60)} min`;
@@ -384,17 +392,8 @@ root.addEventListener("click", (ev) => {
       if (u) void sync.restore(u.state).then(rerender);
       return;
     }
-    case "load": {
-      const parsed = parseLineupLink(val("link"), pack);
-      if (!parsed) {
-        notice = "That does not look like a Lineup Maker link.";
-        return rerender();
-      }
-      notice = `Loaded ${parsed.action.acts.length} acts.` + (parsed.unknown.length ? ` Not in the content pack (check name and handle): ${esc(parsed.unknown.join(", "))}.` : "");
-      tab = "live";
-      forceRender = true;
-      return void act(parsed.action);
-    }
+    case "load":
+      return void loadLink(val("link"));
     case "saveshow": {
       // A show or host picked from the roster brings its flyer, photo and handle with it.
       const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -436,7 +435,7 @@ root.addEventListener("click", (ev) => {
       return;
     }
     case "step": {
-      const [name, dir] = v.split(":") as ["spot" | "headliner" | "basic", string];
+      const [name, dir] = v.split(":") as ["spot" | "headliner" | "host" | "basic", string];
       return void act({ type: "setDefaults", defaults: { [name]: Math.max(1, s.defaults[name] + Number(dir)) } });
     }
     case "refresh": {
@@ -520,6 +519,37 @@ root.addEventListener("input", (ev) => {
   const handle = document.getElementById("addhandle") as HTMLInputElement | null;
   if (known && handle && !handle.value) handle.value = known.handle;
 });
+
+/**
+ * Load a pasted Lineup Maker link. A comedian the tablet does not know yet (added to the site
+ * after its last update) is looked up first: the tablet fetches the roster and the new photos
+ * from the website, when it is online, and the link is read again.
+ */
+let loading = false;
+async function loadLink(text: string) {
+  if (loading) return;
+  let parsed = parseLineupLink(text, pack);
+  if (!parsed) {
+    notice = "That does not look like a Lineup Maker link.";
+    return rerender();
+  }
+  if (parsed.unknown.length && key) {
+    loading = true;
+    notice = `Looking up ${esc(parsed.unknown.join(", "))} on the website…`;
+    rerender();
+    const gaveUp = new Promise<null>((done) => setTimeout(() => done(null), 25_000));
+    const r = await Promise.race([refreshContent(key), gaveUp]);
+    if (r?.ok) {
+      await loadPack();
+      parsed = parseLineupLink(text, pack) ?? parsed;
+    }
+    loading = false;
+  }
+  notice = `Loaded ${parsed.action.acts.length} acts.` + (parsed.unknown.length ? ` Not on the website or no internet (check name and handle): ${esc(parsed.unknown.join(", "))}.` : "");
+  tab = "live";
+  forceRender = true;
+  await act(parsed.action);
+}
 
 async function loadPack() {
   try {

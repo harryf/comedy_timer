@@ -23,8 +23,11 @@ const pack: Pack = {
 
 const run = (actions: Action[], from: State = initialState()) => actions.reduce((s, a, i) => reduce(s, a, NOW + i * 1000), from);
 
+// Host spots stand in the running order since v1.5.0 (test/shows.test.ts). These tests are about the acts.
+const actsOnly = (s: State): State => s.slots.filter((x) => x.role === "host").reduce((acc, h) => reduce(acc, { type: "removeSlot", id: h.id }, 0), s);
+
 const loaded = () =>
-  run([
+  actsOnly(run([
     {
       type: "loadLineup",
       show: { slug: "comedybrew", name: "Comedy Brew" },
@@ -36,7 +39,7 @@ const loaded = () =>
         { name: "Dee", handle: "dee", role: "headliner", half: 1 },
       ],
     },
-  ]);
+  ]));
 
 const names = (slides: Slide[]) => slides.map((x) => (x.kind === "person" ? `${x.role}:${x.person.name}` : x.kind === "show" ? `show:${x.event.show}` : x.kind));
 

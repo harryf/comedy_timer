@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 65/68
+progress: 70/73
 iteration: 4
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-30T17:45:00+01:00
+updated: 2026-11-30T18:25:00+01:00
 ---
 
 ## Problem
@@ -105,6 +105,11 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - [x] C56: An act added while the show runs goes into the half now running, before its closer (after a closer who is on or done); before the show an added act goes to the end.
 - [x] C57: A set of 20 minutes or more turns yellow with five minutes left; a shorter set keeps the last minute.
 - [x] C58: With no host in the lineup (double bill) the card between sets shows the show name, not "Your host: Host".
+- [x] C59: Loading a link that names a comedian the tablet does not know (and who is not a guest) first fetches the roster and photos from the website; the act then carries name, Instagram handle and photo.
+- [x] C60: On the phone, status and the START / END SET button stay on screen however far the lineup is scrolled.
+- [x] C61: With a host in the lineup, host spots are rows in the running order (one opens each half, one closes the show), started and ended with the big button, with minutes that can be changed; the room slides do not list them as acts.
+- [x] C62: The set length on the tablet's timer screen is larger than before (15.5vh digits, 8vh MIN) without making the clock smaller.
+- [x] C63: The host card has no site address footer and looks like a comedian's card with "Your host" above the name.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -165,6 +170,8 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - 2026-11-30 Fixed now: "Apply to acts still to come" wipes link minutes, so it has an Undo. The remote already refused a name that is in the lineup twice; its answer now names the slot ids.
 - 2026-11-30 Left as is, for Harry to overrule: the host target runs only when Host is tapped (the tablet cannot know when the host walks on; pre-show straight to START gives no host clock); host spot minutes cannot be edited or seen on the host page before the card is up (the link is the source, loading it again starts the show over); `omar:-3` loads as an unknown name and is reported as such (the site never writes it).
 - 2026-11-30 17:33 Harry on the four shapes report: "you're a little bit over thinking this but let's implement what changes make sense right now ... iteration based on doing shows itself". Built the five small ones (C54 to C58, v1.4.1). Not built, waiting for show feedback: a host step on the big button, a show clock from `start`, `end`, `brk`, slides that leave out acts who never went on (his 18 Nov rule stands), the double bill break slides.
+- 2026-11-30 17:54 Harry, five asks after Saturday's show: fetch an unknown comedian's picture and handle from the site; START and END always visible ("if the Start / Stop button needs a little less vertical space ... that's fine"); "the host sets should also be subject to stop and start at the beginning, middle and end of the show so they appear as times in the lineup"; the total time text bigger; no "inyourfacecomedy.ch" on the host card, which "can generally look like those for the other comedians but just with YOUR HOST visible".
+- 2026-11-30 Host spots became slots with role `host` (v1.5.0). That replaces the Host button target of v1.4.0 and v1.4.1 (`hostSpots`, `hostOpening`, `hostTimer`): C46, C48, C49, C54 and C55 described that mechanism and are superseded by C61. My reads, for Harry to overrule: the closing spot gets 2 minutes (the link carries none); a link without `open=` gets host spots of the new "Host spot" default, 10 minutes; while the host is on, the big button is START for the next act (one tap, no END SET in between).
 
 ## Verification
 
@@ -229,3 +236,4 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - C53: 2026-11-30 17:20 on Harry's "deploy and push" (no show on; the tablet's state was last written 28 Nov 22:10). `bun run deploy` exit 0, `adb install` Success; versionName 1.3.1 before, 1.4.0 after (www built from ce42820). State before and after: v 530, end screen, The NERDY COMEDY Show, three acts done; the old document has no hostSpots and loads. Screencap read: the thank you slide, full screen. Appear on top: allow; multicast lock `stage-timer` held. Pushed 5083105..ce42820.
 - v1.4.1, 2026-11-30. `bun test`: 72 pass, 0 fail (test/shows.test.ts covers C54 to C57); type check exit 0. Real Chrome against the dev shell: C55 the Host button reads "Host 13 min" on pre-show and "Host" during a set; C56 "Walk In" added during the first set landed between Ali and Adonis in half 1; C58 a double bill link, first set ended: the card reads COMEDY BREW over a plain count. No console errors.
 - v1.4.1 on the tablet, 2026-11-30 17:40, on Harry's "deploy": versionName 1.4.0 before, 1.4.1 after (www f416c59). State v 538 before and after: Comedy Brew, 9 acts with minutes from a real maker link, hostSpots 15 and 15. Screencap read: host card with the 15 MIN target. Lock held, appear on top allowed.
+- v1.5.0, 2026-11-30. `bun test`: 66 pass, 0 fail (test/shows.test.ts "host spots in the running order" covers C61; older act tests strip the host rows). Type check exit 0. Real Chrome against the dev shell, display 1280x800, phone 390 px, screens read. C59: pack made stale by one comedian (woocash), link loaded: notice "Looking up woocash on the website", then Woocash with @woocash.comedy and a photo that serves 200 image/jpeg. C60: lineup scrolled to the end, status and START still on screen (pin 58 to 318 of 800). C61: rows Host opens 13, Host, second half 12, Host closes 2; START ran the host spot ("YOUR HOST, HARRY FÜCKS, 13 MIN", phone "Host opens 0:01 / 13 min"), the button then read "START Alejandra 7 min" and one tap put her on with the host spot done. C62: "13 MIN" and "0:30 MIN" read large beside the longest name (Prak The Comedian, not cut), "+0:04 OVER" under it, clock box 566 px as before. C63: host card after END SET: Your host, name, handle, plain count, no footer. No console errors.
