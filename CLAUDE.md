@@ -51,4 +51,4 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 
 ## Open
 
-See `ISA.md` "Not yet specified" and `~/.myos/MYOS/USER/PROJECTS/comedy-timer.md`.
+See `ISA.md` "Not yet specified", `IDEAS.md` (shelved ideas: build one only when Harry asks) and `~/.myos/MYOS/USER/PROJECTS/comedy-timer.md`.
