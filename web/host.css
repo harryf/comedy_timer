@@ -18,6 +18,7 @@ h2 small { display: block; letter-spacing: 0; text-transform: none; font-weight:
 
 .banner { background: var(--brand-red-deep); color: #fff; font-weight: 700; padding: 12px 14px; border-radius: 12px; margin: 6px 0; }
 .notice { background: var(--surface-dark-2); border-left: 4px solid var(--brand-yellow); padding: 10px 12px; border-radius: 8px; }
+.steps { margin: 8px 0; padding-left: 22px; line-height: 1.6; }
 .share__qr { width: min(280px, 100%); margin: 0 auto; background: #fff; border-radius: 12px; padding: 8px; line-height: 0; }
 .share__qr svg { width: 100%; height: auto; display: block; }
 .share__send { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-bottom: 10px; }

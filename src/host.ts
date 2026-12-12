@@ -40,6 +40,7 @@ type Net = {
 let share: { pass: string; until: number } | null = null;
 let shareNote = "";
 let confirmEndShare = 0;
+let homeReady = false;
 let net: Net | null = null;
 let netNote = "";
 
@@ -75,6 +76,17 @@ function clientId(): string {
   }
 }
 const embedded = window.top !== window.self;
+/** True when the page was opened from its home screen icon (no browser bar). */
+const standalone =
+  (navigator as { standalone?: boolean }).standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+/**
+ * A home screen icon has its own storage, apart from the browser's, and opens the address the page
+ * had when it was added. So the key has to be in that address for those few taps, and only then.
+ */
+function homeAddress(on: boolean) {
+  homeReady = on;
+  history.replaceState(null, "", location.pathname + (on ? `#k=${key}` : ""));
+}
 if (!embedded) sync.setClient(clientId());
 
 // ---- actions ---------------------------------------------------------------
@@ -248,6 +260,7 @@ function setupView(s: State): string {
     <button class="btn" data-do="applydefaults">Apply to acts still to come</button>
 
     ${shareView()}
+    ${homeView()}
 
     <h2>Tablet touch control</h2>
     <button class="btn${s.localControl ? " btn--on" : ""}" data-do="local">${s.localControl ? "On: tap to switch off" : "Off: tap to switch on"}</button>
@@ -274,6 +287,24 @@ const clockTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-di
 
 const shortTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 const shareLink = (pass: string) => `${location.origin}/#k=${pass}`;
+
+/** Setup, home screen icon. Not in the tablet's drawer, and not once the page already runs from the icon. */
+function homeView(): string {
+  if (embedded || standalone || !paired()) return "";
+  if (!homeReady) {
+    return `<h2>On this phone's home screen</h2>
+    <button class="btn" data-do="home">Make a home screen icon</button>
+    <p class="hint">One tap to open, no browser bar. The icon works while the tablet keeps its address on this WiFi.</p>`;
+  }
+  return `<h2>On this phone's home screen</h2>
+    <ol class="steps">
+      <li>Tap <b>Share</b> in the browser bar (the square with the arrow).</li>
+      <li>Choose <b>Add to Home Screen</b>.</li>
+      <li>Tap <b>Add</b>.</li>
+    </ol>
+    <p class="hint">Then open Stage Timer from the icon. A phone added by a link keeps its icon only until that link stops.</p>
+    <button class="btn" data-do="homedone">Done</button>`;
+}
 
 /** Setup, Add a phone. Not in the tablet's own drawer: that page has no WiFi address, and the drawer has its QR code. */
 function shareView(): string {
@@ -458,6 +489,7 @@ root.addEventListener("click", (ev) => {
 
   switch (what) {
     case "tab":
+      if (homeReady) homeAddress(false);
       tab = v as Tab;
       notice = "";
       return rerender();
@@ -520,6 +552,12 @@ root.addEventListener("click", (ev) => {
     }
     case "local":
       return void act({ type: "setLocalControl", on: !s.localControl });
+    case "home":
+      homeAddress(true);
+      return rerender();
+    case "homedone":
+      homeAddress(false);
+      return rerender();
     case "share":
       return void askPass();
     case "endshare":
