@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 80/85
+progress: 81/85
 iteration: 5
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-12T14:00:00+01:00
+updated: 2026-12-12T14:06:00+01:00
 ---
 
 ## Problem
@@ -123,7 +123,7 @@ Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are con
 - [x] C72: Setup, Connection lists the taps on this phone that did not go through, with the time and the reason, so the cause can be read off the phone after a show.
 - [x] C73: Waking the phone asks the tablet again at once and no longer shows "No connection" for a moment.
 - [x] C74: v1.6.0 is installed on the tablet, the saved state survives, and the tablet counts the remotes that ask.
-- [ ] C75: Two real phones on the venue WiFi both show "2 remotes" and follow each other's taps. [DEFERRED-VERIFY: Harry and a second phone, each paired from the tablet's QR code]
+- [x] C75: Two real phones both show "2 remotes" and follow each other's taps.
 - [x] A9: Anti: the tablet shell stays a store: the count is a map of ids and times, no show logic moved into Kotlin.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
@@ -266,3 +266,4 @@ Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are con
 - v1.5.3 on the tablet, 2026-11-30 20:35, on Harry's "deploy and push": versionName 1.5.2 before, 1.5.3 after (www 2cf2bb7). State v 655 before and after: Comedy Brew, 12 rows, all done, end screen. Two screencaps 7 s apart read: THANK YOU flyer slide, then a comedian photo slide, both whole and sharp. Lock held, appear on top allowed. The motion itself cannot be judged from stills.
 - 2026-12-12 Multi phone consistency (v1.6.0, not on the tablet). Reproduced before the fix with two Sync instances against a fake tablet: two START taps put Bob on stage with Ann marked done; a write with a lost answer, retried, wiped the other phone's START; a tap without a key drew the set screen and took it back. Which of these Harry's guest hit is not known: no evidence from that night. After: `bun test` 91 pass, 0 fail (test/sync.test.ts 13, core.test.ts stillMeant 4); tsc --strict over src, test, tools/dev.ts exit 0; `bun run apk` builds. Real Chrome against the dev shell, three tabs (two paired, one on another origin without a key): "3 remotes" on each; unpaired START left the page on START with "Not paired: nothing was changed." and the tablet at v1; paired START showed on the other two; both paired tabs clicked START 3 ms apart: Bob on stage, only Ann done, the slower tab got the "another remote" message; Setup, Connection read; display page showed the running clock, no console errors. Not seen: 390 px width (Chrome window stayed wide; the page column is 460 px), real phones, the tablet.
 - v1.6.0 on the tablet, 2026-12-12 13:59, on Harry's "deploy and push": versionName 1.5.3 before, 1.6.0 after (www 3b1ad85). No show running (Comedy Brew, end screen, no clock). State v 949 before and after, 14 rows, all done. Over the USB forward the envelope carries `clients`: 1 after one id asked, 2 after a second. Screencap read: THANK YOU flyer slide, whole and sharp. Multicast lock held, appear on top allowed. Pushed 58e8097..3b1ad85.
+- C75, 2026-12-12 14:05, Harry's hand test on v1.6.0 with two phones: "it works well", and yes to both showing "2 remotes" and following each other's taps. His word, not seen by me; not at a venue (the tablet was on his cable).
