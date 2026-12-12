@@ -1,6 +1,7 @@
 // The host's phone page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
 
+import { findKey, keyCookie } from "./core/key";
 import { afterEnd, bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith, type Why } from "./sync";
@@ -47,19 +48,20 @@ let netNote = "";
 // ---- pairing key: arrives once in the QR link, then lives on this phone ------
 const KEY_STORE = "timer-key";
 function readKey(): string {
-  const m = location.hash.match(/k=([A-Za-z0-9]+)/);
-  if (m) {
-    try {
-      localStorage.setItem(KEY_STORE, m[1]);
-    } catch {}
-    history.replaceState(null, "", location.pathname);
-    return m[1];
-  }
+  let stored = "";
   try {
-    return localStorage.getItem(KEY_STORE) ?? "";
-  } catch {
-    return "";
+    stored = localStorage.getItem(KEY_STORE) ?? "";
+  } catch {}
+  const found = findKey({ hash: location.hash, search: location.search, stored, cookie: document.cookie });
+  if (found.from === "link") history.replaceState(null, "", location.pathname);
+  if (found.key) {
+    try {
+      localStorage.setItem(KEY_STORE, found.key);
+    } catch {}
+    // Not from the tablet's own drawer: that copy holds the owner key and needs no icon.
+    if (window.top === window.self) document.cookie = keyCookie(found.key);
   }
+  return found.key;
 }
 let key = readKey();
 sync.setKey(key);
@@ -82,10 +84,11 @@ const standalone =
 /**
  * A home screen icon has its own storage, apart from the browser's, and opens the address the page
  * had when it was added. So the key has to be in that address for those few taps, and only then.
+ * In the query, not the hash: v1.7.2 used the hash and Harry's iPhone opened the icon unpaired.
  */
 function homeAddress(on: boolean) {
   homeReady = on;
-  history.replaceState(null, "", location.pathname + (on ? `#k=${key}` : ""));
+  history.replaceState(null, "", location.pathname + (on ? `?k=${key}` : ""));
 }
 if (!embedded) sync.setClient(clientId());
 
