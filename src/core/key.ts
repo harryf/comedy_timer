@@ -24,3 +24,9 @@ export function findKey(src: KeySources): KeyFound {
 
 /** The cookie that carries the key into a home screen icon. A year, this site only. */
 export const keyCookie = (key: string) => `${KEY_COOKIE}=${key}; path=/; max-age=31536000; SameSite=Lax`;
+
+/**
+ * Name under the home screen icon. It carries the day, because an icon holds the tablet's address
+ * on one WiFi and Harry makes a new one per show: "ST 12.12" is the one from 12 December.
+ */
+export const iconName = (d: Date) => `ST ${d.getDate()}.${d.getMonth() + 1}`;

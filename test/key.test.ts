@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { findKey, keyCookie } from "../src/core/key";
+import { findKey, iconName, keyCookie } from "../src/core/key";
 
 const none = { hash: "", search: "", stored: "", cookie: "" };
 
@@ -22,4 +22,9 @@ test("nothing, or rubbish, gives no key", () => {
 
 test("the cookie round trips", () => {
   expect(findKey({ ...none, cookie: keyCookie("abc123").split(";")[0] }).key).toBe("abc123");
+});
+
+test("the icon is named after the day it was made", () => {
+  expect(iconName(new Date(2026, 11, 12, 15, 0))).toBe("ST 12.12");
+  expect(iconName(new Date(2027, 0, 3, 23, 59))).toBe("ST 3.1");
 });

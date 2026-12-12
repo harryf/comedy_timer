@@ -1,7 +1,7 @@
 // The host's phone page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
 
-import { findKey, keyCookie } from "./core/key";
+import { findKey, iconName, keyCookie } from "./core/key";
 import { afterEnd, bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith, type Why } from "./sync";
@@ -88,6 +88,8 @@ const standalone =
  */
 function homeAddress(on: boolean) {
   homeReady = on;
+  // The iPhone offers this as the icon's name when the page is added.
+  if (on) document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", iconName(new Date()));
   history.replaceState(null, "", location.pathname + (on ? `?k=${key}` : ""));
 }
 if (!embedded) sync.setClient(clientId());
@@ -297,7 +299,7 @@ function homeView(): string {
   if (!homeReady) {
     return `<h2>On this phone's home screen</h2>
     <button class="btn" data-do="home">Make a home screen icon</button>
-    <p class="hint">One tap to open, no browser bar. The icon works while the tablet keeps its address on this WiFi.</p>`;
+    <p class="hint">One tap to open, no browser bar. The icon holds the tablet's address on this WiFi, so make a new one for each show.</p>`;
   }
   return `<h2>On this phone's home screen</h2>
     <ol class="steps">
@@ -305,7 +307,7 @@ function homeView(): string {
       <li>Choose <b>Add to Home Screen</b>.</li>
       <li>Tap <b>Add</b>.</li>
     </ol>
-    <p class="hint">Then open Stage Timer from the icon. A phone added by a link keeps its icon only until that link stops.</p>
+    <p class="hint">The icon is named ${esc(iconName(new Date()))}, after today, so old ones are easy to spot and delete. Open Stage Timer from it. A phone added by a link keeps its icon only until that link stops.</p>
     <button class="btn" data-do="homedone">Done</button>`;
 }
 
