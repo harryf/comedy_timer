@@ -18,7 +18,8 @@ import java.security.SecureRandom
  * show state) and a version number, and serves the web app from assets/www.
  * All timer logic lives in the TypeScript that runs in the pages.
  *
- *   GET  /api/state[?wait=<v>]   {"v":..,"now":..,"state":..}; with wait, holds until v changes
+ *   GET  /api/state[?wait=<v>]   {"v":..,"now":..,"clients":..,"state":..}; with wait, holds until v changes.
+ *                                A remote names itself with c=<id>; "clients" counts the ids heard from lately.
  *   POST /api/state?v=<v>        header X-Timer-Key; 409 when v is stale, 403 without the key
  *   GET  /api/info               address and pairing key, for the tablet's own screen only
  *   GET  /api/net                network log (key, or the tablet itself)
@@ -82,11 +83,26 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         json(Response.Status.INTERNAL_ERROR, """{"error":"server"}""")
     }
 
-    private fun envelope() = """{"v":$version,"now":${System.currentTimeMillis()},"state":$state}"""
+    /** Remotes that asked for the state lately, by the id they send as c. Guarded by lock. */
+    private val remotes = HashMap<String, Long>()
+
+    private fun openRemotes(): Int {
+        val cutoff = System.currentTimeMillis() - REMOTE_MS
+        remotes.values.removeIf { it < cutoff }
+        return remotes.size
+    }
+
+    /** Call with lock held. */
+    private fun envelope() = """{"v":$version,"now":${System.currentTimeMillis()},"clients":${openRemotes()},"state":$state}"""
 
     private fun getState(session: IHTTPSession): Response {
         val wait = session.parameters["wait"]?.firstOrNull()?.toLongOrNull()
+        val remote = session.parameters["c"]?.firstOrNull()?.takeIf { REMOTE_ID.matches(it) }
         synchronized(lock) {
+            if (remote != null && (remotes.containsKey(remote) || openRemotes() < MAX_REMOTES)) {
+                // A new remote: answer the waiting ones now, so every page shows the new count.
+                if (remotes.put(remote, System.currentTimeMillis()) == null) lock.notifyAll()
+            }
             if (wait != null && wait == version) lock.wait(LONG_POLL_MS)
             return json(Response.Status.OK, envelope())
         }
@@ -256,6 +272,10 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         private const val TAG = "TimerServer"
         // Short on purpose: every open host page and the tablet exchange packets at least this often.
         private const val LONG_POLL_MS = 8_000L
+        // A remote polls at least every 8 s; one that was silent this long has gone.
+        private const val REMOTE_MS = 15_000L
+        private const val MAX_REMOTES = 50
+        private val REMOTE_ID = Regex("^[A-Za-z0-9]{1,16}$")
         private const val MAX_BODY = 1_000_000
         private const val SITE_HOST = "inyourfacecomedy.ch"
         private const val MAX_MIRROR_ITEMS = 20

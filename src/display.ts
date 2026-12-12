@@ -32,7 +32,7 @@ let drawn = "";
 let deck = { key: "", index: 0, since: 0, holdUntil: 0 };
 let stripUntil = 0;
 let stripDrawn = "";
-let undo: { state: State; until: number } | null = null;
+let undo: { state: State; v: number; until: number } | null = null;
 let drawer: { tab: "control" | "remote"; touched: number } | null = null;
 let drawerDrawn = "";
 
@@ -235,9 +235,9 @@ function idleScreen(): string {
 // ---- local control: buttons on the tablet itself ----------------------------
 
 async function act(action: Action) {
-  const before = await sync.dispatch(action);
-  if (!before) return toast("The tablet refused the change.");
-  if (action.type !== "setLocalControl") undo = { state: before, until: Date.now() + UNDO_MS };
+  const r = await sync.dispatch(action);
+  if (!r.ok) return toast(r.why === "changed" ? "A remote changed the show at the same moment." : "The change did not go through.");
+  if (action.type !== "setLocalControl") undo = { state: r.before, v: r.v, until: Date.now() + UNDO_MS };
   stripUntil = Date.now() + STRIP_MS;
   frame();
 }
@@ -261,7 +261,7 @@ function stripHtml(s: State): string {
           : `<button class="strip__big" data-do="big"><b>START</b><span>${step === "start" && next ? `${esc(named(next))} · ${minutesLabel(next.minutes)} min` : `Timer · ${minutesLabel(s.defaults.basic)} min`}</span></button>`;
   const scr = (id: Exclude<Screen, "set">, label: string) => `<button class="strip__btn${s.screen === id ? " on" : ""}" data-do="screen" data-v="${id}">${label}</button>`;
   return `${big}${scr("start", "Pre-show")}${scr("break", "Break")}${scr("end", "End")}${hasLineup ? scr("link", "Host") : scr("idle", "Logo")}${
-    undo && undo.until > Date.now() ? `<button class="strip__btn strip__btn--undo" data-do="undo">Undo</button>` : ""
+    undo && undo.until > Date.now() && undo.v === sync.v ? `<button class="strip__btn strip__btn--undo" data-do="undo">Undo</button>` : ""
   }`;
 }
 
@@ -282,7 +282,7 @@ stripEl.addEventListener("click", (ev) => {
     case "undo": {
       const u = undo;
       undo = null;
-      if (u) void sync.restore(u.state).then(frame);
+      if (u) void sync.restore(u.state, u.v).then(frame);
       return;
     }
   }

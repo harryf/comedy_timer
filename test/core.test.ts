@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clock, cleanHandle, initialState, mmss, reduce, type State } from "../src/core/state";
+import { clock, cleanHandle, initialState, mmss, reduce, stillMeant, type State } from "../src/core/state";
 import { parseLineupLink, type Pack } from "../src/core/lineup";
 
 const pack: Pack = {
@@ -219,5 +219,36 @@ describe("reset show (start over after a test run)", () => {
     expect(r.nextId).toBe(r.slots[0].id);
     expect(r.screen).toBe("start");
     expect(r.screenSince).toBe(T0 + 90_000);
+  });
+});
+
+describe("a tap that lost the race to another phone", () => {
+  const acts = ["Ann", "Bob", "Cy"].map((name) => ({ name, handle: "", role: "spot" as const, half: 1 as const }));
+  const seen = reduce(initialState(), { type: "loadLineup", show: { slug: "", name: "X" }, hosts: [], acts }, 0);
+
+  test("a step is dropped when the stage changed meanwhile", () => {
+    const fresh = reduce(seen, { type: "start" }, 1000);
+    expect(stillMeant({ type: "start" }, seen, fresh)).toBe(false);
+    expect(stillMeant({ type: "screen", screen: "break" }, seen, fresh)).toBe(false);
+    const ended = reduce(fresh, { type: "endSet" }, 2000);
+    expect(stillMeant({ type: "endSet" }, fresh, ended)).toBe(false);
+    expect(stillMeant({ type: "restart" }, fresh, ended)).toBe(false);
+    expect(stillMeant({ type: "adjust", deltaSec: 60 }, fresh, ended)).toBe(false);
+  });
+
+  test("a step stays when the other phone only edited the lineup", () => {
+    const fresh = reduce(seen, { type: "setMinutes", id: seen.slots[2].id, minutes: 9 }, 1000);
+    expect(stillMeant({ type: "start" }, seen, fresh)).toBe(true);
+  });
+
+  test("an edit by id stays whatever happened on stage", () => {
+    const fresh = reduce(seen, { type: "start" }, 1000);
+    expect(stillMeant({ type: "setMinutes", id: seen.slots[2].id, minutes: 9 }, seen, fresh)).toBe(true);
+    expect(stillMeant({ type: "addSlot", name: "Di", handle: "" }, seen, fresh)).toBe(true);
+  });
+
+  test("moving a row is dropped when the order changed under it", () => {
+    const fresh = reduce(seen, { type: "moveSlot", id: seen.slots[1].id, dir: 1 }, 1000);
+    expect(stillMeant({ type: "moveSlot", id: seen.slots[1].id, dir: 1 }, seen, fresh)).toBe(false);
   });
 });

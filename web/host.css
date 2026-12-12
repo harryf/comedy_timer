@@ -10,6 +10,7 @@ h2 small { display: block; letter-spacing: 0; text-transform: none; font-weight:
 .top nav { margin-left: auto; display: flex; gap: 6px; }
 .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--brand-red); }
 .dot--ok { background: #43A047; }
+.who { font-size: 13px; font-weight: 700; color: var(--brand-cream); opacity: 0.8; white-space: nowrap; }
 .tab { min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface-dark-2); font-weight: 700; }
 .tab--on { background: var(--brand-cream); color: var(--brand-ink); }
 
@@ -84,6 +85,7 @@ textarea { resize: vertical; }
 .step--big { grid-template-columns: 72px 1fr 72px; font-size: 30px; font-family: var(--font-display); font-weight: 400; margin: 6px 0; }
 .step .btn { font-size: 26px; }
 
+.toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); width: min(532px, calc(100% - 28px)); margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--brand-red-deep); color: #fff; font-weight: 700; font-size: 17px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6); z-index: 5; }
 .undo { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(532px, calc(100% - 28px)); min-height: 62px; border-radius: 16px; background: var(--brand-cream); color: var(--brand-ink); font-weight: 700; font-size: 18px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6); z-index: 4; }
 
 .sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: flex; align-items: flex-end; justify-content: center; z-index: 6; }

@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 72/75
-iteration: 4
+progress: 79/84
+iteration: 5
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-11-30T19:00:00+01:00
+updated: 2026-12-12T13:50:00+01:00
 ---
 
 ## Problem
@@ -43,6 +43,8 @@ A published app in the Play Store. Any change to the IYF website repo (a public 
 Second goal, 2026-11-18, Harry after the first show: "it was still loosing connectivity - the wifi connection got put on standby I think - what if we have some kind of websocket or similar between the app on the tablet and the web app on the phone to keep the wifi connection alive? Then another thing would be making it possible to use the app _without_ the phone e.g. the gear icon for settings (the "Host Remote" can be accessed from here as well as loading the lineup and configuring it) and perhaps some kind of "local control" mode which, which enabled, allows the timer etc to be started from the tablet (this is on by default - we don't want the audience messing with it). Then for the "Pre-show" it could be great to show the flyer for the show, basic info like when it starts, the title (And perhaps tagline) for the show plus the inyourface logo and a QR code that takes people to https://inyourfacecomedy.ch/follow/ - in general we shouldn't reveal the names of the comedians _before_ the show begins - only right before the they go on stage (in case the host forgets the name). During a break (if there is one) we can alternate between the flyer (with text showing "break" on top of something) plus comedians seen in the first half - don't fade them out though ... something like "Who you saw" and show one comedian at a time with their face, name, instagram handle and a QR code to follow them on Instagram (takes people to their profile) - it should be possible to swipe between these screens and allow enough time for people to scan them. Same at the end of the show but here in addition to the calendar list of upcoming shows we show the next 3 shows as individual screens with the flyer and a QR code to to visit that page on https://inyourfacecomedy.ch (Find out more) and the comedians that appeared in the second half, one comedian per screen. There should be a Thank You. Also we should put the host with face, name, instagram (+ QR) in various places in the pre-show, break and after the show. Perhaps also if someone just taps the screen, it pauses for 30 seconds between rotation between screens."
 
 Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the Stage Timer. The code is already written and tested on a local branch. Your job is to check it, merge it, and get v1.4.0 onto the tablet." The Lineup Maker link now carries minutes on each name (`first=alejandra:7`), host spot minutes (`open=13,12`) and `shape=double`; the contract is the site repo's `docs/show-promo-links.md`, "Set times".
+
+Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are connected to the app, that state is not correctly passed to each client - this has manifested in one person when they use the app, tapping the button flickers but does not do anything. The state needs to be consistent across all clients using the webapp. It might be useful to also include a display for how many clients are connected right now."
 
 ## Claims
 
@@ -112,6 +114,16 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - [x] C63: The host card has no site address footer and looks like a comedian's card with "Your host" above the name.
 - [x] C64: The one big button runs the whole night with START and END SET only: END SET on the last act of the first half brings up the break cards by itself, END SET on the last act of the show brings up the end card; after the end the button does nothing until Reset show. (refined 18:48: was BREAK and END SHOW as button presses)
 - [x] C65: On the room slides (start, break, end) every picture moves a little: a slow zoom over 16 s, photos by 12% toward the face (upper middle), flyers by 5%; the text, stamp and QR code stay still.
+- [x] C66: Two remotes that tap START at the same moment start one act; nobody is skipped or marked done. The tap that came second is dropped with a message when the stage changed under it, and made again when it is an edit by id (`stillMeant`). Probe: test/sync.test.ts, test/core.test.ts, two real Chrome tabs.
+- [x] C67: A write whose answer got lost never wipes what another remote did meanwhile, and is never made twice: the page keeps the tablet's state and version together and draws a tap on top (`pending`). Probe: test/sync.test.ts.
+- [x] C68: An older answer that arrives late never puts a page back; a tablet that started over with a lower version is still followed. Probe: test/sync.test.ts.
+- [x] C69: A remote without a valid key does not flicker: the tap changes nothing on its screen, a message says "Not paired", and the banner says how to pair. A tap with no answer from the tablet is drawn once, taken back once and named. Probe: test/sync.test.ts, real Chrome.
+- [x] C70: Undo is offered and works only while the show is still at the version the undone change made. Probe: test/sync.test.ts.
+- [x] C71: Every remote shows how many remotes are open right now, next to the connection dot and under Setup, Connection; the tablet's own screen and drawer are not counted; a new remote shows on the others at once, one that left is gone within about 25 s. Probe: test/sync.test.ts, three real Chrome tabs.
+- [x] C72: Setup, Connection lists the taps on this phone that did not go through, with the time and the reason, so the cause can be read off the phone after a show.
+- [x] C73: Waking the phone asks the tablet again at once and no longer shows "No connection" for a moment.
+- [ ] C74: v1.6.0 is installed on the tablet, the saved state survives, and two phones show the count. [DEFERRED-VERIFY: needs Harry's word for the deploy, then `adb` version, state v before and after, two phones]
+- [x] A9: Anti: the tablet shell stays a store: the count is a map of ids and times, no show logic moved into Kotlin.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -144,6 +156,9 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 | A2 | bash | `git status --porcelain` in the site repo, before and after | same | bash |
 
 ## Decisions
+
+- 2026-12-12 A tap that lost the race is not blindly made again. Steps of the show are dropped unless the stage is as the tapper saw it; edits by id are made again. Undo is tied to the version it would undo. Presence is counted by an id each remote sends with its poll, kept 15 s; no heartbeat goes through the state document.
+- 2026-12-12 No independent second look was run on this change: local commit only, nothing on the tablet, 91 tests and a browser pass. Offer one before the deploy.
 
 - 2026-11-17 Harry: lineup comes from a Lineup Maker link; host card with a clock between acts; venue WiFi first, host hotspot as fallback; thin Kotlin shell approved.
 - 2026-11-17 Shell is a dumb store: `GET /api/state` (long poll), `POST /api/state` (compare and swap on a version, key in a header), static files. The reducer runs in the host page. This keeps Kotlin near 250 lines and lets a bun dev server stand in for the tablet.
@@ -248,3 +263,4 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 - v1.5.2 on the tablet, 2026-11-30 19:00, on Harry's "deploy and push": versionName 1.5.1 before, 1.5.2 after (www 86efd4c). A test set was running (no show on a Monday). State v 631 before (Damian Hummel on, 2 done), v 633 after (host spot on, 0 done): two writes from Harry's phone around the install, same show and 12 rows. Screencap read. Lock held, appear on top allowed. Pushed ff48b37..86efd4c.
 - v1.5.3, 2026-11-30 20:30. `bun test`: 74 pass, 0 fail; type check exit 0. C65 in real Chrome against the dev shell (display frame 1280x800): start flyer scale 1.007 then 1.025 four seconds later; host photo 1.107 near the end of its slide, face still in frame; break flyer 1.026 with the BREAK stamp unmoved. The zoom carries a negative delay from the slide's start, so a redraw after a state write does not restart it (read from the code, not provoked in the browser). Not yet on the tablet.
 - v1.5.3 on the tablet, 2026-11-30 20:35, on Harry's "deploy and push": versionName 1.5.2 before, 1.5.3 after (www 2cf2bb7). State v 655 before and after: Comedy Brew, 12 rows, all done, end screen. Two screencaps 7 s apart read: THANK YOU flyer slide, then a comedian photo slide, both whole and sharp. Lock held, appear on top allowed. The motion itself cannot be judged from stills.
+- 2026-12-12 Multi phone consistency (v1.6.0, not on the tablet). Reproduced before the fix with two Sync instances against a fake tablet: two START taps put Bob on stage with Ann marked done; a write with a lost answer, retried, wiped the other phone's START; a tap without a key drew the set screen and took it back. Which of these Harry's guest hit is not known: no evidence from that night. After: `bun test` 91 pass, 0 fail (test/sync.test.ts 13, core.test.ts stillMeant 4); tsc --strict over src, test, tools/dev.ts exit 0; `bun run apk` builds. Real Chrome against the dev shell, three tabs (two paired, one on another origin without a key): "3 remotes" on each; unpaired START left the page on START with "Not paired: nothing was changed." and the tablet at v1; paired START showed on the other two; both paired tabs clicked START 3 ms apart: Bob on stage, only Ann done, the slower tab got the "another remote" message; Setup, Connection read; display page showed the running clock, no console errors. Not seen: 390 px width (Chrome window stayed wide; the page column is 460 px), real phones, the tablet.

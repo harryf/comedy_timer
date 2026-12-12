@@ -16,8 +16,22 @@ const started = Date.now();
 let v = 0;
 let state = "null";
 let waiters: (() => void)[] = [];
+// Remotes that asked for the state lately, by the id they send as `c`.
+const remotes = new Map<string, number>();
+const REMOTE_MS = 15_000;
+const REMOTE_ID = /^[A-Za-z0-9]{1,16}$/;
 
-const body = () => `{"v":${v},"now":${Date.now()},"state":${state}}`;
+function openRemotes(): number {
+  for (const [id, at] of remotes) if (Date.now() - at > REMOTE_MS) remotes.delete(id);
+  return remotes.size;
+}
+function wakeAll() {
+  const wake = waiters;
+  waiters = [];
+  for (const w of wake) w();
+}
+
+const body = () => `{"v":${v},"now":${Date.now()},"clients":${openRemotes()},"state":${state}}`;
 const json = (text: string, status = 200) =>
   new Response(text, { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
@@ -28,6 +42,12 @@ Bun.serve({
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/api/state" && req.method === "GET") {
+      const c = url.searchParams.get("c") ?? "";
+      if (REMOTE_ID.test(c) && (remotes.has(c) || openRemotes() < 50)) {
+        // A new remote: tell the waiting ones now, not at their next poll.
+        if (!remotes.has(c)) wakeAll();
+        remotes.set(c, Date.now());
+      }
       const wait = url.searchParams.get("wait");
       if (wait !== null && Number(wait) === v) {
         await new Promise<void>((resolve) => {
@@ -42,9 +62,7 @@ Bun.serve({
       if (Number(url.searchParams.get("v")) !== v) return json(body(), 409);
       state = JSON.stringify(JSON.parse(await req.text()));
       v++;
-      const wake = waiters;
-      waiters = [];
-      for (const w of wake) w();
+      wakeAll();
       return json(body());
     }
     if (url.pathname === "/api/mirror" && req.method === "POST") {

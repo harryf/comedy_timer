@@ -174,6 +174,21 @@ export function stepAction(s: State): Action | null {
   }
 }
 
+const STEPS: ReadonlySet<Action["type"]> = new Set(["start", "endSet", "restart", "screen", "adjust"]);
+
+/**
+ * Two phones tapped at the same moment and the other one was first. Does this tap, made on the
+ * screen `seen`, still mean the same on `fresh`? A step of the show (start, end set, a screen
+ * button, the clock) only while the stage is as the tapper saw it: otherwise two START taps would
+ * start two acts. Moving a row only while the order is the same. Everything else names what it
+ * changes by id and is made again.
+ */
+export function stillMeant(a: Action, seen: State, fresh: State): boolean {
+  if (a.type === "moveSlot") return seen.slots.map((x) => x.id).join() === fresh.slots.map((x) => x.id).join();
+  if (!STEPS.has(a.type)) return true;
+  return seen.screen === fresh.screen && seen.onStage === fresh.onStage && seen.nextId === fresh.nextId && seen.timer?.startedAt === fresh.timer?.startedAt;
+}
+
 /** The first act that has not been on yet, looking after `afterId` first, then from the top. */
 export function firstOpen(slots: Slot[], afterId?: string | null): string | null {
   const from = afterId ? slots.findIndex((s) => s.id === afterId) + 1 : 0;

@@ -3,7 +3,7 @@
 
 import { afterEnd, bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
-import { Sync, wakeWith } from "./sync";
+import { Sync, wakeWith, type Why } from "./sync";
 import { at, esc, versionLine, type Version } from "./ui";
 import { refreshContent } from "./refresh";
 
@@ -16,9 +16,11 @@ const sync = new Sync(() => render());
 let pack: Pack = { built: "", comedians: [], shows: [], events: [] };
 let tab: Tab = "live";
 let sheet: Sheet = null;
-let undo: { label: string; state: State; until: number } | null = null;
+/** `v` is the version the undoable change made: once the show has moved on, the offer is gone. */
+let undo: { label: string; state: State; v: number; until: number } | null = null;
 let notice = "";
-let denied = false;
+/** Why the last tap did nothing, shown for a few seconds. */
+let flash: { text: string; until: number } | null = null;
 let confirmClear = 0;
 let confirmReset = 0;
 let version: Version | null = null;
@@ -57,6 +59,20 @@ function readKey(): string {
 let key = readKey();
 sync.setKey(key);
 
+// Count this page among the open remotes. The copy inside the tablet's own drawer is not one.
+function clientId(): string {
+  const fresh = Math.random().toString(36).slice(2, 10);
+  try {
+    const kept = sessionStorage.getItem("timer-client") ?? fresh;
+    sessionStorage.setItem("timer-client", kept);
+    return kept;
+  } catch {
+    return fresh;
+  }
+}
+const embedded = window.top !== window.self;
+if (!embedded) sync.setClient(clientId());
+
 // ---- actions ---------------------------------------------------------------
 
 const UNDOABLE: Partial<Record<Action["type"], string>> = {
@@ -71,17 +87,32 @@ const UNDOABLE: Partial<Record<Action["type"], string>> = {
   loadLineup: "Load lineup",
 };
 
+const WHY: Record<Why, string> = {
+  denied: "Not paired: nothing was changed.",
+  offline: "The tablet did not answer: nothing was changed.",
+  changed: "Another remote changed the show at the same moment. Look again, then tap.",
+};
+const WHY_SHORT: Record<Why, string> = { denied: "not paired", offline: "no answer from the tablet", changed: "another remote was first" };
+
+function say(why: Why) {
+  flash = { text: WHY[why], until: Date.now() + 5_000 };
+}
+
 async function act(action: Action, label = UNDOABLE[action.type]) {
-  const before = await sync.dispatch(action);
-  if (!before) {
-    denied = !sync.online ? denied : true;
+  const r = await sync.dispatch(action);
+  if (!r.ok) {
+    say(r.why);
+    forceRender = true;
     render();
     return;
   }
-  denied = false;
-  if (label) undo = { label, state: before, until: Date.now() + 10_000 };
+  flash = null;
+  undo = label ? { label, state: r.before, v: r.v, until: Date.now() + 10_000 } : null;
   render();
 }
+
+const paired = () => !!key && !sync.refused;
+const remotes = (n: number) => `${n} remote${n === 1 ? "" : "s"}`;
 
 const slotOf = (s: State, id: string | null) => s.slots.find((x) => x.id === id) ?? null;
 /** A row's name on this page: the act, or which host spot it is. */
@@ -230,18 +261,26 @@ function setupView(s: State): string {
     <button class="btn" data-do="net">Check the tablet's network</button>
     ${netView()}
 
-    <p class="hint">${key ? "This phone is paired with the tablet." : "Not paired."}<br>${esc(versionLine(version, pack))}</p>`;
+    <p class="hint">${paired() ? "This phone is paired with the tablet." : "Not paired."}<br>${esc(versionLine(version, pack))}</p>`;
 }
 
 const clockTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(ms));
 
 function netView(): string {
-  const drops = sync.drops.length
+  let drops = sync.drops.length
     ? `<p class="hint">This phone lost the tablet ${sync.drops.length} time${sync.drops.length > 1 ? "s" : ""} since the page opened:<br>${sync.drops
         .slice(-6)
         .map((d) => `${clockTime(d.at)} for ${Math.round(d.ms / 1000)} s`)
         .join("<br>")}</p>`
     : `<p class="hint">This phone has not lost the tablet since the page opened.</p>`;
+  const open = sync.clients === null ? "" : `<p class="hint">Open right now: ${remotes(sync.clients)}${embedded ? "" : ", this one included"}.</p>`;
+  const failed = sync.failures.length
+    ? `<p class="hint">Taps on this phone that did not go through:<br>${sync.failures
+        .slice(-6)
+        .map((f) => `${clockTime(f.at)} ${WHY_SHORT[f.why]}`)
+        .join("<br>")}</p>`
+    : "";
+  drops = open + drops + failed;
   if (!net) return (netNote ? `<p class="notice">${esc(netNote)}</p>` : "") + drops;
   const k = net.keepAlive;
   return `<p class="notice">Tablet ${esc(net.ip || "has no WiFi address")}, router ${esc(net.gateway || "unknown")}, app up ${Math.round(net.upSec / 60)} min.<br>
@@ -297,21 +336,24 @@ function render() {
   if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") && root.contains(active) && !forceRender) return;
   forceRender = false;
   const s = sync.state;
-  const undoLive = undo && undo.until > Date.now();
+  const undoLive = undo && undo.until > Date.now() && undo.v === sync.v;
+  const flashLive = flash && flash.until > Date.now();
   root.innerHTML = `
     <header class="top">
       <img src="/logo.png" alt="">
       <b>Stage Timer</b>
       <i class="dot${sync.online ? " dot--ok" : ""}" title="${sync.online ? "connected" : "no connection"}"></i>
+      ${sync.online && sync.clients !== null ? `<span class="who" title="remotes open right now">${remotes(sync.clients)}</span>` : ""}
       <nav>
         <button class="tab${tab === "live" ? " tab--on" : ""}" data-do="tab" data-v="live">Live</button>
         <button class="tab${tab === "setup" ? " tab--on" : ""}" data-do="tab" data-v="setup">Setup</button>
       </nav>
     </header>
     ${!sync.online ? `<p class="banner">No connection to the tablet. Same WiFi?</p>` : ""}
-    ${!key || denied ? `<p class="banner">This phone is not paired. Tap the tablet screen and scan the QR code.</p>` : ""}
+    ${!paired() ? `<p class="banner">This phone is not paired, so its buttons do nothing. On the tablet, hold the gear for a second and scan the QR code.</p>` : ""}
     <main>${tab === "live" ? liveView(s) : setupView(s)}</main>
     ${undoLive ? `<button class="undo" data-do="undo">Undo: ${undo!.label}</button>` : ""}
+    ${flashLive ? `<p class="toast" role="alert">${esc(flash!.text)}</p>` : ""}
     ${sheetView(s)}`;
   tick();
 }
@@ -336,8 +378,9 @@ function tick() {
       delete status.dataset.phase;
     }
   }
-  if (undo && undo.until <= Date.now()) {
-    undo = null;
+  if ((undo && undo.until <= Date.now()) || (flash && flash.until <= Date.now())) {
+    if (undo && undo.until <= Date.now()) undo = null;
+    if (flash && flash.until <= Date.now()) flash = null;
     render();
   }
 }
@@ -392,7 +435,11 @@ root.addEventListener("click", (ev) => {
     case "undo": {
       const u = undo;
       undo = null;
-      if (u) void sync.restore(u.state).then(rerender);
+      if (u)
+        void sync.restore(u.state, u.v).then((ok) => {
+          if (!ok) say(sync.failures.at(-1)?.why ?? "changed");
+          rerender();
+        });
       return;
     }
     case "load":
