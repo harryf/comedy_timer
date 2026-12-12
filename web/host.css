@@ -5,12 +5,14 @@ h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: 
 h2 small { display: block; letter-spacing: 0; text-transform: none; font-weight: 500; font-size: 13px; margin-top: 2px; }
 
 .top { display: flex; align-items: center; gap: 10px; padding: 10px 0; position: sticky; top: 0; background: var(--brand-ink); z-index: 3; }
-.top img { width: 38px; height: 38px; }
-.top b { font-family: var(--font-display); font-weight: 400; font-size: 22px; text-transform: uppercase; letter-spacing: 0.02em; }
-.top nav { margin-left: auto; display: flex; gap: 6px; }
-.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--brand-red); }
+.top img { width: 38px; height: 38px; flex: none; }
+/* Name over status: side by side they did not fit a phone, and the dot was squeezed into an oval. */
+.top__id { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.top b { font-family: var(--font-display); font-weight: 400; font-size: 22px; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
+.top nav { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--brand-red); }
 .dot--ok { background: #43A047; }
-.who { font-size: 13px; font-weight: 700; color: var(--brand-cream); opacity: 0.8; white-space: nowrap; }
+.who { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1; font-weight: 700; color: var(--brand-cream); opacity: 0.8; white-space: nowrap; }
 .tab { min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface-dark-2); font-weight: 700; }
 .tab--on { background: var(--brand-cream); color: var(--brand-ink); }
 

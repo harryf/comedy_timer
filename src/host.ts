@@ -392,9 +392,10 @@ function render() {
   root.innerHTML = `
     <header class="top">
       <img src="/logo.png" alt="">
-      <b>Stage Timer</b>
-      <i class="dot${sync.online ? " dot--ok" : ""}" title="${sync.online ? "connected" : "no connection"}"></i>
-      ${sync.online && sync.clients !== null ? `<span class="who" title="remotes open right now">${remotes(sync.clients)}</span>` : ""}
+      <div class="top__id">
+        <b>Stage Timer</b>
+        <span class="who" title="remotes open right now"><i class="dot${sync.online ? " dot--ok" : ""}"></i>${!sync.online ? "No connection" : sync.clients !== null ? remotes(sync.clients) : "Connected"}</span>
+      </div>
       <nav>
         <button class="tab${tab === "live" ? " tab--on" : ""}" data-do="tab" data-v="live">Live</button>
         <button class="tab${tab === "setup" ? " tab--on" : ""}" data-do="tab" data-v="setup">Setup</button>
