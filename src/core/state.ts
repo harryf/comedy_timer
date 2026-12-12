@@ -6,6 +6,8 @@ export type Person = { slug?: string; name: string; handle: string; photo?: stri
 /** `host` is a host spot in the running order: timed and started like a set, never shown as an act on the room slides. */
 export type Role = "spot" | "headliner" | "host";
 export type Slot = Person & { id: string; minutes: number; role: Role; half: 1 | 2; done: boolean };
+/** One set as it happened: who stood on stage and when (tablet clock, ms). `endedAt` is null while they are on. */
+export type Entry = { id: string; name: string; handle: string; slug?: string; role: Role; startedAt: number; endedAt: number | null };
 export type Screen = "idle" | "start" | "set" | "link" | "break" | "end";
 
 /** Minutes for the host spot that opens half 1 and half 2, when the lineup link gave them. Only carried by loadLineup. */
@@ -31,6 +33,8 @@ export type State = {
   seenAtBreak: string[];
   /** When true, a tap on the tablet shows start, end set and screen buttons. Off by default: the audience can reach the tablet. */
   localControl: boolean;
+  /** The sets of the last 36 hours, oldest first. Only a start adds to it; no reset empties it. Read by other apps (docs/api.md). */
+  log: Entry[];
 };
 
 export type Action =
@@ -76,6 +80,7 @@ export function initialState(): State {
     seq: 0,
     seenAtBreak: [],
     localControl: false,
+    log: [],
   };
 }
 
@@ -89,9 +94,13 @@ export function normalize(raw: unknown): State {
   if (!Array.isArray(s.hosts)) s.hosts = [];
   if (!Array.isArray(s.slots)) s.slots = [];
   if (!Array.isArray(s.seenAtBreak)) s.seenAtBreak = [];
+  if (!Array.isArray(s.log)) s.log = [];
   s.localControl = s.localControl === true;
   return s;
 }
+
+const LOG_MS = 36 * 3600_000;
+const LOG_MAX = 200;
 
 const clampMin = (m: number) => Math.min(180, Math.max(0.5, Math.round(m * 2) / 2));
 
@@ -199,7 +208,18 @@ export function firstOpen(slots: Slot[], afterId?: string | null): string | null
 export function reduce(prev: State, a: Action, now: number): State {
   const s: State = structuredClone(prev);
   const slot = (id: string | null | undefined) => s.slots.find((x) => x.id === id);
+  const closeLog = () => {
+    for (const e of s.log) if (e.endedAt === null) e.endedAt = now;
+  };
+  const openLog = (x: Slot) => {
+    // A host spot is a row called "Host": the log names the person.
+    const who: Person = x.role === "host" ? (s.hosts[0] ?? x) : x;
+    const entry: Entry = { id: x.id, name: who.name, handle: who.handle, role: x.role, startedAt: now, endedAt: null };
+    if (who.slug) entry.slug = who.slug;
+    s.log = [...s.log.filter((e) => e.startedAt > now - LOG_MS), entry].slice(-LOG_MAX);
+  };
   const finishCurrent = () => {
+    closeLog();
     const cur = slot(s.onStage);
     if (cur) cur.done = true;
     s.onStage = null;
@@ -212,6 +232,7 @@ export function reduce(prev: State, a: Action, now: number): State {
 
   switch (a.type) {
     case "loadLineup": {
+      closeLog();
       s.show = { ...a.show };
       s.hosts = a.hosts.map((h) => ({ ...h }));
       const acts: Slot[] = a.acts.map((p) => ({
@@ -240,10 +261,12 @@ export function reduce(prev: State, a: Action, now: number): State {
     case "clearLineup": {
       const keep = s.defaults;
       const seq = s.seq;
-      return { ...initialState(), defaults: keep, seq, screenSince: now, localControl: s.localControl };
+      closeLog();
+      return { ...initialState(), defaults: keep, seq, screenSince: now, localControl: s.localControl, log: s.log };
     }
     case "resetShow": {
       // Back to the top of the show after a test run: same lineup and minutes, nobody has been on.
+      closeLog();
       for (const x of s.slots) x.done = false;
       s.onStage = null;
       s.timer = null;
@@ -255,7 +278,9 @@ export function reduce(prev: State, a: Action, now: number): State {
     case "start": {
       const target = a.id === undefined ? slot(s.nextId) : slot(a.id);
       if (s.onStage && s.onStage !== target?.id) finishCurrent();
+      closeLog();
       if (target) {
+        openLog(target);
         target.done = false;
         s.onStage = target.id;
         s.timer = { startedAt: now, limitSec: Math.round(target.minutes * 60) };
@@ -278,6 +303,7 @@ export function reduce(prev: State, a: Action, now: number): State {
     }
     case "restart": {
       if (s.timer) s.timer.startedAt = now;
+      for (const e of s.log) if (e.endedAt === null) e.startedAt = now;
       return s;
     }
     case "screen": {

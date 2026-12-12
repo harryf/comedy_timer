@@ -8,6 +8,8 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -51,6 +53,31 @@ class TimerApp : Application() {
         }
         watchNetwork()
         startKeepAlive()
+        advertise()
+    }
+
+    // Kept in a field so the registration is not lost with the listener.
+    private var advert: NsdManager.RegistrationListener? = null
+
+    /** Lets other apps on the WiFi find the tablet without an address: Bonjour service _stagetimer._tcp. */
+    private fun advertise() {
+        try {
+            val service = NsdServiceInfo().apply {
+                serviceName = "Stage Timer"
+                serviceType = "_stagetimer._tcp"
+                port = PORT
+            }
+            val listener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(info: NsdServiceInfo) = NetLog.event("advertised as " + info.serviceName)
+                override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) = NetLog.event("advert failed: " + code)
+                override fun onServiceUnregistered(info: NsdServiceInfo) = NetLog.event("advert ended")
+                override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+            }
+            advert = listener
+            (getSystemService(Context.NSD_SERVICE) as NsdManager).registerService(service, NsdManager.PROTOCOL_DNS_SD, listener)
+        } catch (e: Exception) {
+            Log.w(TAG, "no Bonjour advert", e)
+        }
     }
 
     private fun watchNetwork() {

@@ -11,6 +11,7 @@ import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.URL
 import java.net.NetworkInterface
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
@@ -21,6 +22,8 @@ import java.security.SecureRandom
  *   GET  /api/state[?wait=<v>]   {"v":..,"now":..,"clients":..,"state":..}; with wait, holds until v changes.
  *                                A remote names itself with c=<id>; "clients" counts the ids heard from lately.
  *   POST /api/state?v=<v>        header X-Timer-Key; 409 when v is stale, 403 without the key
+ *   POST /api/pass[?end=1]       header X-Timer-Key; {"pass":..,"until":..}: a second key for more phones, good for 12 hours.
+ *                                It is made on the first ask and stays the same until it runs out or is ended.
  *   GET  /api/info               address and pairing key, for the tablet's own screen only
  *   GET  /api/net                network log (key, or the tablet itself)
  */
@@ -31,9 +34,12 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
     private var state = "null"
     private val file = File(ctx.filesDir, "state.json")
     private val key: String
+    private val prefs = ctx.getSharedPreferences("timer", Context.MODE_PRIVATE)
+    /** The key handed to further phones, and when it stops working. Guarded by lock. */
+    private var pass: String? = prefs.getString("pass", null)
+    private var passUntil = prefs.getLong("passUntil", 0L)
 
     init {
-        val prefs = ctx.getSharedPreferences("timer", Context.MODE_PRIVATE)
         key = prefs.getString("key", null) ?: newKey().also { prefs.edit().putString("key", it).apply() }
         try {
             if (file.exists()) {
@@ -71,6 +77,7 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         when {
             uri == "/api/state" && session.method == Method.GET -> getState(session)
             uri == "/api/state" && session.method == Method.POST -> postState(session)
+            uri == "/api/pass" && session.method == Method.POST -> pass(session)
             uri == "/api/info" -> info(session)
             uri == "/api/net" -> net(session)
             uri == "/api/mirror" && session.method == Method.POST -> mirror(session)
@@ -129,7 +136,36 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         }
     }
 
-    private fun paired(session: IHTTPSession) = session.headers["x-timer-key"] == key
+    private fun same(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
+
+    /** The tablet's own key, or the pass for further phones while it lasts. Both may do the same things. */
+    private fun paired(session: IHTTPSession): Boolean {
+        val sent = session.headers["x-timer-key"] ?: return false
+        if (same(sent, key)) return true
+        synchronized(lock) {
+            val p = pass ?: return false
+            return System.currentTimeMillis() < passUntil && same(sent, p)
+        }
+    }
+
+    private fun pass(session: IHTTPSession): Response {
+        if (!paired(session)) return json(Response.Status.FORBIDDEN, """{"error":"key"}""")
+        synchronized(lock) {
+            val now = System.currentTimeMillis()
+            if (session.parameters["end"] != null) {
+                pass = null
+                passUntil = 0L
+                prefs.edit().remove("pass").remove("passUntil").apply()
+                return json(Response.Status.OK, """{"pass":null,"until":0}""")
+            }
+            if (pass == null || now >= passUntil) {
+                pass = newKey()
+                passUntil = now + PASS_MS
+                prefs.edit().putString("pass", pass).putLong("passUntil", passUntil).apply()
+            }
+            return json(Response.Status.OK, JSONObject().put("pass", pass).put("until", passUntil).toString())
+        }
+    }
 
     // ---- content overlay -----------------------------------------------------
     // The APK ships a content pack in assets/www/pack. Files written to
@@ -275,6 +311,7 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         // A remote polls at least every 8 s; one that was silent this long has gone.
         private const val REMOTE_MS = 15_000L
         private const val MAX_REMOTES = 50
+        private const val PASS_MS = 12 * 3600_000L
         private val REMOTE_ID = Regex("^[A-Za-z0-9]{1,16}$")
         private const val MAX_BODY = 1_000_000
         private const val SITE_HOST = "inyourfacecomedy.ch"

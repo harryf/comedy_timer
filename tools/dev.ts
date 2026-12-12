@@ -31,6 +31,15 @@ function wakeAll() {
   for (const w of wake) w();
 }
 
+// A second key for further phones, as on the tablet: made on the first ask, good for 12 hours.
+const PASS_MS = Number(process.env.TIMER_PASS_MS ?? 12 * 3600_000);
+let pass: string | null = null;
+let passUntil = 0;
+function paired(req: Request): boolean {
+  const sent = req.headers.get("x-timer-key");
+  return sent === KEY || (pass !== null && sent === pass && Date.now() < passUntil);
+}
+
 const body = () => `{"v":${v},"now":${Date.now()},"clients":${openRemotes()},"state":${state}}`;
 const json = (text: string, status = 200) =>
   new Response(text, { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -58,15 +67,28 @@ Bun.serve({
       return json(body());
     }
     if (url.pathname === "/api/state" && req.method === "POST") {
-      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      if (!paired(req)) return json(`{"error":"key"}`, 403);
       if (Number(url.searchParams.get("v")) !== v) return json(body(), 409);
       state = JSON.stringify(JSON.parse(await req.text()));
       v++;
       wakeAll();
       return json(body());
     }
+    if (url.pathname === "/api/pass" && req.method === "POST") {
+      if (!paired(req)) return json(`{"error":"key"}`, 403);
+      if (url.searchParams.has("end")) {
+        pass = null;
+        passUntil = 0;
+        return json(`{"pass":null,"until":0}`);
+      }
+      if (pass === null || Date.now() >= passUntil) {
+        pass = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+        passUntil = Date.now() + PASS_MS;
+      }
+      return json(JSON.stringify({ pass, until: passUntil }));
+    }
     if (url.pathname === "/api/mirror" && req.method === "POST") {
-      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      if (!paired(req)) return json(`{"error":"key"}`, 403);
       const { items } = (await req.json()) as { items: { url: string; path: string }[] };
       const results = [];
       for (const item of items) {
@@ -88,13 +110,13 @@ Bun.serve({
       return json(JSON.stringify({ results }));
     }
     if (url.pathname === "/api/pack" && req.method === "POST") {
-      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      if (!paired(req)) return json(`{"error":"key"}`, 403);
       mkdirSync(OVERLAY, { recursive: true });
       writeFileSync(join(OVERLAY, "pack.json"), JSON.stringify(JSON.parse(await req.text())));
       return json(`{"ok":true}`);
     }
     if (url.pathname === "/api/net") {
-      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      if (!paired(req)) return json(`{"error":"key"}`, 403);
       return json(
         JSON.stringify({
           ip: "127.0.0.1",

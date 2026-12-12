@@ -4,7 +4,7 @@
 import { afterEnd, bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith, type Why } from "./sync";
-import { at, esc, versionLine, type Version } from "./ui";
+import { at, esc, qrSvg, versionLine, type Version } from "./ui";
 import { refreshContent } from "./refresh";
 
 type Tab = "live" | "setup";
@@ -36,6 +36,10 @@ type Net = {
   clients: { ip: string; agoSec: number }[];
   events: { at: number; text: string }[];
 };
+// The link for one more phone: the tablet's pass (a second key that runs out), asked for on a tap.
+let share: { pass: string; until: number } | null = null;
+let shareNote = "";
+let confirmEndShare = 0;
 let net: Net | null = null;
 let netNote = "";
 
@@ -243,6 +247,8 @@ function setupView(s: State): string {
     ${stepper("basic", s.defaults.basic, "Plain timer")}
     <button class="btn" data-do="applydefaults">Apply to acts still to come</button>
 
+    ${shareView()}
+
     <h2>Tablet touch control</h2>
     <button class="btn${s.localControl ? " btn--on" : ""}" data-do="local">${s.localControl ? "On: tap to switch off" : "Off: tap to switch on"}</button>
     <p class="hint">When on, a tap on the tablet shows START, END SET and the screen buttons, so a show can run with no phone. Leave it off when the audience can reach the tablet.</p>
@@ -265,6 +271,51 @@ function setupView(s: State): string {
 }
 
 const clockTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(ms));
+
+const shortTime = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+const shareLink = (pass: string) => `${location.origin}/#k=${pass}`;
+
+/** Setup, Add a phone. Not in the tablet's own drawer: that page has no WiFi address, and the drawer has its QR code. */
+function shareView(): string {
+  if (embedded) return "";
+  const live = share && share.until > sync.now() ? share : null;
+  if (!live) {
+    return `<h2>Add a phone</h2>
+    <button class="btn" data-do="share" ${paired() ? "" : "disabled"}>Show a link for another phone</button>
+    ${shareNote ? `<p class="notice">${esc(shareNote)}</p>` : ""}
+    <p class="hint">Gives a QR code and a link to send. The other phone gets the same controls as this one. The link stops working after 12 hours.</p>`;
+  }
+  const link = shareLink(live.pass);
+  const until = shortTime(live.until + (Date.now() - sync.now()));
+  const text = `Stage Timer remote: join the venue WiFi, then open ${link} (works until ${until})`;
+  return `<h2>Add a phone</h2>
+    <div class="share__qr">${qrSvg(link)}</div>
+    <p class="hint">Scan this with the other phone, on the same WiFi as the tablet. Works until ${until}.</p>
+    <a class="btn btn--primary share__send" href="whatsapp://send?text=${encodeURIComponent(text)}">Send by WhatsApp</a>
+    <input id="sharelink" readonly value="${esc(link)}">
+    <button class="btn" data-do="copylink">Copy the link</button>
+    ${shareNote ? `<p class="notice">${esc(shareNote)}</p>` : ""}
+    <button class="btn btn--danger" data-do="endshare">${confirmEndShare > Date.now() ? "Tap again: phones with this link lose control" : "Stop this link"}</button>`;
+}
+
+/** Ask the tablet for the pass, or with `end` withdraw it. */
+async function askPass(end = false) {
+  shareNote = "";
+  try {
+    const r = await fetch(`/api/pass${end ? "?end=1" : ""}`, { method: "POST", cache: "no-store", headers: { "x-timer-key": key }, signal: AbortSignal.timeout(8_000) });
+    if (r.status === 403) shareNote = "This phone is not paired, so it cannot add another.";
+    else if (r.status === 404) shareNote = "The tablet's app is too old for this. It needs v1.7.0.";
+    else if (!r.ok) shareNote = "The tablet refused.";
+    else {
+      const got = (await r.json()) as { pass: string | null; until: number };
+      share = got.pass ? { pass: got.pass, until: got.until } : null;
+      if (end) shareNote = "The link is stopped. Phones that used it have lost control.";
+    }
+  } catch {
+    shareNote = "The tablet did not answer.";
+  }
+  rerender();
+}
 
 function netView(): string {
   let drops = sync.drops.length
@@ -468,6 +519,27 @@ root.addEventListener("click", (ev) => {
     }
     case "local":
       return void act({ type: "setLocalControl", on: !s.localControl });
+    case "share":
+      return void askPass();
+    case "endshare":
+      if (confirmEndShare > Date.now()) {
+        confirmEndShare = 0;
+        return void askPass(true);
+      }
+      confirmEndShare = Date.now() + 4000;
+      setTimeout(rerender, 4100);
+      return rerender();
+    case "copylink": {
+      // No clipboard API on a plain http page: select the field and use the old copy command.
+      const field = document.getElementById("sharelink") as HTMLInputElement | null;
+      field?.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {}
+      shareNote = ok ? "Copied." : "Hold the link above to copy it.";
+      return rerender();
+    }
     case "net": {
       netNote = "Asking the tablet…";
       rerender();

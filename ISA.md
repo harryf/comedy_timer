@@ -1,6 +1,6 @@
 ---
 phase: climbing
-progress: 81/85
+progress: 86/93
 iteration: 5
 task: stage timer tablet app with host remote
 slug: comedy-timer
@@ -45,6 +45,8 @@ Second goal, 2026-11-18, Harry after the first show: "it was still loosing conne
 Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the Stage Timer. The code is already written and tested on a local branch. Your job is to check it, merge it, and get v1.4.0 onto the tablet." The Lineup Maker link now carries minutes on each name (`first=alejandra:7`), host spot minutes (`open=13,12`) and `shape=double`; the contract is the site repo's `docs/show-promo-links.md`, "Set times".
 
 Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are connected to the app, that state is not correctly passed to each client - this has manifested in one person when they use the app, tapping the button flickers but does not do anything. The state needs to be consistent across all clients using the webapp. It might be useful to also include a display for how many clients are connected right now."
+
+Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or otherwise is needed and that the client control app has the ability to share a link [...] that contains a code that allows other clients to connect (then I can share that link via WhatsApp)", and "the app that lives at ~/Code/personal/crowd_camera should be able to read the current state of the show from the timer app, to find out which comedian is performing while it takes pictures [...] possibly even by discovery on the WIFI [...] the API should allow reading the state only", with "the most important part is keeping it fast and simple to use". Later the same day: "let's cancel the approach with ngrok", "forget about internet access", and "each client app should have the same functionality - the idea of a 'guest' is simply a 2nd more device connecting".
 
 ## Claims
 
@@ -125,6 +127,14 @@ Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are con
 - [x] C74: v1.6.0 is installed on the tablet, the saved state survives, and the tablet counts the remotes that ask.
 - [x] C75: Two real phones both show "2 remotes" and follow each other's taps.
 - [x] A9: Anti: the tablet shell stays a store: the count is a map of ids and times, no show logic moved into Kotlin.
+- [x] C76: The state keeps a log of the night: one entry per set with who, start and end, for 36 hours, and no reset or new lineup empties it. Probe: `test/log.test.ts` (6 tests).
+- [x] C77: `docs/api.md` tells another app how to find the tablet, what to call and which fields it may rely on. Probe: Read.
+- [x] C78: A paired phone gets a pass from the tablet that writes like the key, stays the same for the night, stops after 12 hours and can be withdrawn. Probe: `test/pass.test.ts` against the dev shell.
+- [x] C79: Setup, "Add a phone" shows the pass as QR code, WhatsApp link and copy field; a page opened from it runs the show; after "Stop this link" that page says it is not paired. Probe: real Chrome, two origins against the dev shell.
+- [ ] C80: v1.7.0 is on the tablet, the saved state survives (an old state reads with an empty log), and the tablet's own server follows the pass rules. Probe: dumpsys, state before and after, the pass calls over the USB forward with the key never printed.
+- [ ] C81: The tablet can be found on the WiFi as `_stagetimer._tcp` (after: C80). Probe: `dns-sd -B _stagetimer._tcp` on the Mac, same WiFi.
+- [ ] C82: Harry adds a second real phone from his own phone, by QR code and by WhatsApp (after: C80). Probe: his word.
+- [x] A10: Anti: the owner key never leaves through "Add a phone" (the link carries the pass only), and the tablet is not reachable from the internet. Probe: link shape read in Chrome; no tunnel code in the repo.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -192,6 +202,10 @@ Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are con
 - 2026-11-30 Host spots became slots with role `host` (v1.5.0). That replaces the Host button target of v1.4.0 and v1.4.1 (`hostSpots`, `hostOpening`, `hostTimer`): C46, C48, C49, C54 and C55 described that mechanism and are superseded by C61. My reads, for Harry to overrule: the closing spot gets 2 minutes (the link carries none); a link without `open=` gets host spots of the new "Host spot" default, 10 minutes; while the host is on, the big button is START for the next act (one tap, no END SET in between).
 - 2026-11-30 18:31 Harry: "This is looking good! Now also if we also have the interval and end of the show 'wired' to the start / stop button in the sequence of the lineup ... it's one button that needs to be pressed at any time and it's super simple to use". Built as `bigStep()` (v1.5.1). My read: after END SHOW the button rests (a stray press would otherwise start a plain timer over the thank you screen). The screen buttons stay for going off script.
 - 2026-11-30 18:48 Harry on v1.5.1: "Ah no not quite right - when the last comedian in the first half ends (i.e. the user hits end set) it should show the 'Break' cards. Then at the end of the show it should show the 'End' card ... automatically after the last comedian in each half - when their set finishes". Built as `afterEnd()` (v1.5.2). With the end card coming after the last comedian, the "Host closes" row of v1.5.0 has no place in the sequence and is gone (my read; the goodbye is untimed, over the end card). BREAK and END SHOW stay on the button only as a fallback: a set ended with a screen button, or an act left in the list who never went on.
+- 2026-12-12: No internet route. ngrok was weighed (free plan 20,000 requests a month against about 4,000 per show at the 8 s poll) and Harry dropped it. The tablet stays WiFi only.
+- 2026-12-12: A further phone gets a pass, not the owner key, so a link in a WhatsApp chat stops working after 12 hours. One pass at a time, the same for everyone that night: asking again never cuts off a phone already in. A phone with the pass can do everything, on Harry's word.
+- 2026-12-12: The pass check lives in Kotlin (it is the store's lock, not show logic); the dev shell carries the same rules and the test. No second look was run on this auth change: the Kotlin side is probed on the tablet at deploy (C80) instead.
+- 2026-12-12: Comedy Cam reads `/api/state` as it is, with a log in the state, not a new endpoint: no Kotlin, and the camera can catch up after the show if the WiFi dropped.
 
 ## Verification
 
@@ -267,3 +281,4 @@ Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are con
 - 2026-12-12 Multi phone consistency (v1.6.0, not on the tablet). Reproduced before the fix with two Sync instances against a fake tablet: two START taps put Bob on stage with Ann marked done; a write with a lost answer, retried, wiped the other phone's START; a tap without a key drew the set screen and took it back. Which of these Harry's guest hit is not known: no evidence from that night. After: `bun test` 91 pass, 0 fail (test/sync.test.ts 13, core.test.ts stillMeant 4); tsc --strict over src, test, tools/dev.ts exit 0; `bun run apk` builds. Real Chrome against the dev shell, three tabs (two paired, one on another origin without a key): "3 remotes" on each; unpaired START left the page on START with "Not paired: nothing was changed." and the tablet at v1; paired START showed on the other two; both paired tabs clicked START 3 ms apart: Bob on stage, only Ann done, the slower tab got the "another remote" message; Setup, Connection read; display page showed the running clock, no console errors. Not seen: 390 px width (Chrome window stayed wide; the page column is 460 px), real phones, the tablet.
 - v1.6.0 on the tablet, 2026-12-12 13:59, on Harry's "deploy and push": versionName 1.5.3 before, 1.6.0 after (www 3b1ad85). No show running (Comedy Brew, end screen, no clock). State v 949 before and after, 14 rows, all done. Over the USB forward the envelope carries `clients`: 1 after one id asked, 2 after a second. Screencap read: THANK YOU flyer slide, whole and sharp. Multicast lock held, appear on top allowed. Pushed 58e8097..3b1ad85.
 - C75, 2026-12-12 14:05, Harry's hand test on v1.6.0 with two phones: "it works well", and yes to both showing "2 remotes" and following each other's taps. His word, not seen by me; not at a venue (the tablet was on his cable).
+- 2026-12-12 14:45, v1.7.0 (not on the tablet). `bun test`: 98 pass, 0 fail; strict type check clean; `bun run apk` builds with the Kotlin pass and Bonjour code. Real Chrome against the dev shell: Add a phone drew a 280 px QR code, the link ended in a 10 character pass (not the key), the WhatsApp text read right, Copy said "Copied." on a real click; a second origin opened from the link showed "2 remotes" and its START moved the tablet from v 0 to v 1; after Stop this link (two taps) its next tap left v at 1 and showed "Not paired". No console errors. Not seen: a real phone, WhatsApp opening, 390 px, the Kotlin side running.
