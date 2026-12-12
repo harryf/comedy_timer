@@ -78,6 +78,9 @@ function clientId(): string {
   }
 }
 const embedded = window.top !== window.self;
+// The iPhone offers this as the icon's name when the page is added. Set as the page loads, not by the
+// Setup button: Harry adds the page straight after scanning the QR code (15:26, name was "Stage Timer").
+if (!embedded) document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", iconName(new Date()));
 /** True when the page was opened from its home screen icon (no browser bar). */
 const standalone =
   (navigator as { standalone?: boolean }).standalone === true || window.matchMedia("(display-mode: standalone)").matches;
@@ -88,8 +91,6 @@ const standalone =
  */
 function homeAddress(on: boolean) {
   homeReady = on;
-  // The iPhone offers this as the icon's name when the page is added.
-  if (on) document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", iconName(new Date()));
   history.replaceState(null, "", location.pathname + (on ? `?k=${key}` : ""));
 }
 if (!embedded) sync.setClient(clientId());
