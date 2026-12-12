@@ -1,6 +1,6 @@
 ---
 phase: climbing
-progress: 86/93
+progress: 87/93
 iteration: 5
 task: stage timer tablet app with host remote
 slug: comedy-timer
@@ -131,7 +131,7 @@ Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or othe
 - [x] C77: `docs/api.md` tells another app how to find the tablet, what to call and which fields it may rely on. Probe: Read.
 - [x] C78: A paired phone gets a pass from the tablet that writes like the key, stays the same for the night, stops after 12 hours and can be withdrawn. Probe: `test/pass.test.ts` against the dev shell.
 - [x] C79: Setup, "Add a phone" shows the pass as QR code, WhatsApp link and copy field; a page opened from it runs the show; after "Stop this link" that page says it is not paired. Probe: real Chrome, two origins against the dev shell.
-- [ ] C80: v1.7.0 is on the tablet, the saved state survives (an old state reads with an empty log), and the tablet's own server follows the pass rules. Probe: dumpsys, state before and after, the pass calls over the USB forward with the key never printed.
+- [x] C80: v1.7.0 is on the tablet, the saved state survives (an old state reads with an empty log), and the tablet's own server follows the pass rules. Probe: dumpsys, state before and after, the pass calls over the USB forward with the key never printed.
 - [ ] C81: The tablet can be found on the WiFi as `_stagetimer._tcp` (after: C80). Probe: `dns-sd -B _stagetimer._tcp` on the Mac, same WiFi.
 - [ ] C82: Harry adds a second real phone from his own phone, by QR code and by WhatsApp (after: C80). Probe: his word.
 - [x] A10: Anti: the owner key never leaves through "Add a phone" (the link carries the pass only), and the tablet is not reachable from the internet. Probe: link shape read in Chrome; no tunnel code in the repo.
@@ -282,3 +282,4 @@ Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or othe
 - v1.6.0 on the tablet, 2026-12-12 13:59, on Harry's "deploy and push": versionName 1.5.3 before, 1.6.0 after (www 3b1ad85). No show running (Comedy Brew, end screen, no clock). State v 949 before and after, 14 rows, all done. Over the USB forward the envelope carries `clients`: 1 after one id asked, 2 after a second. Screencap read: THANK YOU flyer slide, whole and sharp. Multicast lock held, appear on top allowed. Pushed 58e8097..3b1ad85.
 - C75, 2026-12-12 14:05, Harry's hand test on v1.6.0 with two phones: "it works well", and yes to both showing "2 remotes" and following each other's taps. His word, not seen by me; not at a venue (the tablet was on his cable).
 - 2026-12-12 14:45, v1.7.0 (not on the tablet). `bun test`: 98 pass, 0 fail; strict type check clean; `bun run apk` builds with the Kotlin pass and Bonjour code. Real Chrome against the dev shell: Add a phone drew a 280 px QR code, the link ended in a 10 character pass (not the key), the WhatsApp text read right, Copy said "Copied." on a real click; a second origin opened from the link showed "2 remotes" and its START moved the tablet from v 0 to v 1; after Stop this link (two taps) its next tap left v at 1 and showed "Not paired". No console errors. Not seen: a real phone, WhatsApp opening, 390 px, the Kotlin side running.
+- v1.7.0 on the tablet, 2026-12-12 14:35, on Harry's "deploy and push": versionName 1.6.0 before, 1.7.0 after (www 46b4325). No show running (Comedy Brew, end screen, no clock); state v 963 before and after the install, 14 rows. Pass rules on the tablet's own server over USB, key and pass never printed: 403 without and with a wrong key; a 10 character pass that is not the key, 12.00 hours; the same pass on a second ask and for the guest; a write with the pass took v 963 to 964 with the state unchanged; after end=1 the same write got 403. Screencap read: THANK YOU flyer slide. Multicast lock held, appear on top allowed. Bonjour (C81, still open): the tablet's log says "advertised as Stage Timer" and `dumpsys servicediscovery` lists Stage Timer._stagetimer._tcp on port 8080, but the Mac sat on another network (phone hotspot), so no other device has found it yet. Once in this probe a request right after a refused POST came back as BAD REQUEST; a repeat did not show it (cause not found).
