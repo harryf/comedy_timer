@@ -6,7 +6,7 @@ task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T11:45:00+01:00
+updated: 2026-12-14T11:20:00+01:00
 ---
 
 ## Problem
@@ -326,3 +326,4 @@ Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - current
 - C81, 2026-12-14 10:56: `dns-sd -B _stagetimer._tcp` on the Mac listed "Stage Timer" (tablet on v1.7.5, same WiFi).
 - v1.8.0 on the tablet, 2026-12-14 11:03, on Harry's "Deploy and push" (no show on: Comedy Brew, start screen, no clock, last change 12 Dec): versionName 1.7.5 before, 1.8.0 after (www 90d1c88). State v 991 before and after the install, 14 rows, log 8. C94 over the USB forward, keys never printed: wrong key 403; unknown cue 400; preshow "already"; open put the host on (v 992, answer in 0.11 s) and undo put the start screen and the log back (v 993); a 16 character soundboard key that is not the key, the same on a second ask; break and undo with it (v 994, 995); with it a state write, pass, cuekey, cue answer and pack each got 403. Left as found: start screen, 14 rows, none done, log 8, v 995. Multicast lock held, appear on top allowed. Harry builds the ESC and pre-show specifics into the Soundboard (his word, 11:01).
 - v1.9.0 desk layout, 2026-12-14 (local, not on the tablet, not pushed). Real Chrome against the dev shell, 13 and 14 row lineup. C96: 1280 by 800 frame, two columns, last of 14 rows ends at 772 px, no sideways scroll (also at 1110; at 1090 the phone layout). C97: mouse clicks on a row's plus, later, star and Remove, then `GET /api/state` showed 8 min, the new order, headliner and 12 rows; Undo put the row back. C98: Edit and Add open in the middle, the name field takes the typing, Return adds, Esc closes; Setup in three even columns. A14: positions of every heading, button, field and row at 390 and 480 px, Live, Setup and sheet, equal before and after. A15: `git diff --stat -- src/core` empty. `bun test` 122 pass; type check exit 0; no console errors. Not seen: Safari, and a real laptop window on the tablet's address.
+- v1.9.0 on the tablet, 2026-12-14 11:17, on Harry's "deploy and push" (no show on: start screen, no clock): versionName 1.8.0 before, 1.9.0 after (www bab8c2a). State v 995 before and after, 14 rows, log 8. The host page served by the tablet over the USB forward, read in real Chrome: desk layout with his 14 row lineup, all rows on one screen, nothing clicked. Tablet screencap read: Comedy Brew pre-show slide. Multicast lock held. Not seen: Safari, and a laptop on the tablet's WiFi address.
