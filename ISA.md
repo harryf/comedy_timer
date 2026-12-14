@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 125/133
+progress: 127/133
 iteration: 10
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T14:25:00+01:00
+updated: 2026-12-14T14:20:00+01:00
 ---
 
 ## Problem
@@ -176,8 +176,8 @@ Tenth goal, 2026-12-14, Harry: "I want to be able to store the soundboards on th
 - [x] C106: v1.11.0 runs on the tablet with the saved state intact (after: C102). Probe: after a deploy, versionName and the state over USB.
 - [x] C107: A board file is stored under a name, listed with size, time and SHA-256, read back byte for byte, replaced by a second store under the same name, and deleted. Probe: `test/boards.test.ts` against the dev shell; a real pack of about 200 MB by curl, sums compared.
 - [x] C108: A board is kept whole or not at all: an upload that breaks off, is too large or has a name that could leave the folder stores nothing and leaves the board that was there. Probe: `test/boards.test.ts`.
-- [ ] C109: The Kotlin server answers the board calls as the dev shell does, on the tablet (after: C107). Probe: `bun run apk` builds; after a deploy, `bun run remote boards put`, list, get and rm with a real pack, sums compared.
-- [ ] C110: Boards on the tablet survive an app update (after: C109). Probe: store one, `bun run deploy`, list again.
+- [x] C109: The Kotlin server answers the board calls as the dev shell does, on the tablet (after: C107). Probe: `bun run apk` builds; after a deploy, `bun run remote boards put`, list, get and rm with a real pack, sums compared.
+- [x] C110: Boards on the tablet survive an app update (after: C109). Probe: store one, `bun run deploy`, list again.
 - [x] C111: `docs/api.md` "Boards" tells the Soundboard how to list, store, fetch and delete. Probe: Read.
 - [x] A19: Anti: without the soundboard key or the tablet's own key nothing of the store answers: no list, no file, no write, no delete; a phone's pass, the desk pass and an old soundboard key are refused. Probe: `test/boards.test.ts`.
 - [x] A20: Anti: boards are apart from the show: a state write and a restart of the server leave them. Probe: `test/boards.test.ts`; `git diff --stat` shows no file under `src`.
@@ -360,3 +360,4 @@ Tenth goal, 2026-12-14, Harry: "I want to be able to store the soundboards on th
 - v1.11.0 show position and Add place, 2026-12-14 12:45 (local, not on the tablet, not pushed). Reproduced first: test/place.test.ts written before the change, 12 of 19 failing. After: `bun test` 142 pass, 0 fail; type check exit 0. Two old tests in test/shows.test.ts: one kept as is (no-show rule), one reordered (it began the show in the second half, which now closes the first). Dev shell, display and desk page in real Chrome: cues open, next, next, next, preshow, break by curl, state read back: break screen, 6 first half rows done, next Host second half (C102). After a preshow cue, a click on row 4 and START: rows 1 to 3 done, row 5 next (C103). Add dialog: 15 options, "After Jack Roberts" chosen, Zed Test landed behind him in half 2 (C105); sheet read at 390 and 480 px, no sideways scroll; no console errors. C106 open until a deploy.
 - v1.11.0 on the tablet, 2026-12-14 12:47, on his "deploy and push": versionName 1.10.0 before, 1.11.0 after (www d1907ca). State v 1045 before and after (Comedy Brew, end screen, 4 of 14 done, no clock); I sent no cue and no write. The tablet serves the new host.js (place field) and display.js. Screencap read: thank you slide, whole and sharp. Multicast lock held. The new rules themselves were not run on the tablet (they live in the pages, proven on the dev shell).
 - v1.12.0 board store, 2026-12-14 14:25 (local, not on the tablet, not pushed; the tablet was not on the cable). test/boards.test.ts written first: 10 of 10 failing. After: `bun test` 152 pass, 0 fail; type check of tools/dev.ts, tools/remote.ts and the test exit 0; `bun run apk` builds with the Kotlin store. C107 by hand on the dev shell with curl and the soundboard key: BunkerBuddies packed with zip -0 (207,314,636 bytes) stored in 0.2 s, listed, fetched, sha256 equal on both sides (5e0c5c9c0565), unzip lists 52 files; wrong key on a 207 MB upload 403; list with no key 403; delete 200, list empty, folder empty. C109 and C110 open until a deploy. `bun run remote boards` was type checked only: it talks to the tablet.
+- v1.12.0 on the tablet, 2026-12-14 14:16, on his "deploy and push" (no show on: end screen, no clock): versionName 1.11.0 before, 1.12.0 after (www 4c2ded4). State v 1055 before and after, 14 rows, 8 done. C109 over the USB forward, keys never printed: store empty at first; `bun run remote boards put` of the 207 MB pack as "myos probe", listed with the same sha256 (5e0c5c9c0565); with the soundboard key list 200 and the file read; no key, a wrong key, a phone pass and the desk pass each 403 on list, get, put and delete; a path name and a hidden name 400, an empty body 400; a name with an umlaut and brackets stored, read, deleted. A refused state write (403) was followed by three good answers (the old quirk did not show). C110: `bun run deploy` a second time (adb install -r), then the probe board still listed, fetched, sha256 equal to the file on the Mac. Probe board deleted: list empty, files/boards empty (run-as ls). My probe asked for the phone pass and the desk pass, so both exist or were extended on the tablet. Screencap read. Multicast lock held.
