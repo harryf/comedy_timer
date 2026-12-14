@@ -114,10 +114,28 @@ Other status codes: `403` wrong or missing key. `400` unknown cue, bad id or no 
 
 Reading needs none. A cue needs one of three in `X-Timer-Key`:
 
-- The soundboard key: made for this. It may send cues and nothing else: it cannot load or clear a lineup, write the state, add phones or read any key. It does not run out and stays the same on every WiFi. A phone paired by the tablet's own QR code shows it under Setup, Soundboard, and can replace it there (the old one stops at once). `POST /api/cuekey` (`?new=1` for a new one) with the tablet's own key is the call behind that.
+- The soundboard key: made for this. It may send cues and ask for the desk pass (next section), and nothing else: by itself it cannot load or clear a lineup, write the state, add phones or read any lasting key. It does not run out and stays the same on every WiFi. A phone paired by the tablet's own QR code shows it under Setup, Soundboard, and can replace it there (the old one stops at once). `POST /api/cuekey` (`?new=1` for a new one) with the tablet's own key is the call behind that.
 - The tablet's own key, or the pass of an added phone (12 hours): they may do everything anyway.
 
-Keep the key in the Keychain, not in a file or a board. It travels in a header over plain HTTP on the venue WiFi, as the phones' key does. Somebody who took the trouble to read it off the air could step the show back and forth, which a phone can put right, and nothing more.
+Keep the key in the Keychain, not in a file or a board. It travels in a header over plain HTTP on the venue WiFi, as the phones' key does. Somebody who took the trouble to read it off the air could step the show back and forth, and since v1.10.0 open the controls as the soundboard does. "Make a new key" under Setup, Soundboard shuts them out again.
+
+### Opening the controls
+
+The tablet's control page (the one the phones use) lays out for a laptop in a window 1100 px wide or more. To open it paired from the soundboard:
+
+```
+POST http://<tablet>:8080/api/desk
+X-Timer-Key: <the soundboard key>
+```
+
+answers `{"pass": "k3m9...", "until": 1765750000000}`. Open `http://<tablet>:8080/#k=<pass>` in the browser. The page keeps the pass and takes it out of the address bar.
+
+- Ask each time the page is opened, never store the pass: every ask gives it another 12 hours (`until`, tablet clock), and the tablet's address changes with the WiFi anyway.
+- The pass stays the same while it lasts, so a page already open keeps working after a second ask.
+- The page it opens may do all a phone may. It cannot read the soundboard key or the tablet's own key.
+- It is apart from the link for more phones: "Stop this link" on a phone leaves the laptop paired. A new soundboard key ends it.
+- `403`: wrong key. `404` or `405`: the tablet runs a version before 1.10.0.
+- Put the pass after `#`, never after `?`: what follows `#` is not sent over the network.
 
 ### Trying it
 

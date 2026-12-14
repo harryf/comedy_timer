@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 108/114
-iteration: 7
+progress: 111/118
+iteration: 8
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T11:20:00+01:00
+updated: 2026-12-14T12:00:00+01:00
 ---
 
 ## Problem
@@ -51,6 +51,8 @@ Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or othe
 Sixth goal, 2026-12-14, Harry: "events on the soundboard should trigger the comedy_timer to change state. For this we need an API that can change the state of the comedy timer. [...] When the pre-show playlist is played from the soundboard, it resets the show and puts it in the initial state before the show starts. Then we need an API starting the show (a jingle is played) which would start the first Host segment. Then whenever the \"Next Comedian\" jingle is played it either starts the next comedians set or ends it (it acts as a toggle). There's also a playlist for the break in the show and a playlist for the end of the show (so we could have API calls for these too) and a jingle for the host when they come back up after the break. Also there's an 'ESC' on the soundboard which stops the current sound - this could have the same effect as \"Undo\" in the comedy timer (goes back by one state). We might need to have an API key for this because if someone finds these API methods they could mess with the show - have think about that. The soundboard app would find the timer via discovery on the local WIFI."
 
 Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - currently it's a mobile design only. I want to be able to open it from the soundboard on a laptop in a desktop format. In desktop mode it should be possible to perform actions on the lineup (e.g. move a comedian earlier, later, add one etc. - what's currently hidden behind the time option on mobile - so the desktop version allows full control over the show".
+
+Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paired form the soundboard".
 
 ## Claims
 
@@ -152,7 +154,7 @@ Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - current
 - [x] C94: The Kotlin server answers the cue calls as the dev shell does, on the tablet (after: C91). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
 - [x] C95: `docs/api.md` gives the soundboard everything it needs: finding the tablet, the key, each cue, every answer. Probe: Read.
 - [x] A11: Anti: no cue rule lives in Kotlin: the shell queues a cue and hands the answer back, the display page decides. Probe: Read of the Kotlin diff.
-- [x] A12: Anti: the soundboard key can send cues and nothing else: no state write, no pass, no key, no content write. Probe: `test/cueapi.test.ts`.
+- [x] A12: Anti: the soundboard key can send cues and ask for the desk pass (C99, Harry's word 14 Dec) and nothing else: no state write, no phone pass, no key, no content write. Probe: `test/cueapi.test.ts`.
 - [x] A13: Anti: one press never steps the show twice (same id, double press, a phone tapping at the same moment). Probe: `test/cue.test.ts`.
 - [x] A10: Anti: the owner key never leaves through "Add a phone" (the link carries the pass only), and the tablet is not reachable from the internet. Probe: link shape read in Chrome; no tunnel code in the repo.
 - [x] C96: In a browser window 1100 px wide or more the Live tab is two columns: status, the big button, clock tools and screen buttons on the left, the lineup on the right, all on one screen for a 14 row lineup at 1280 by 800. Probe: real Chrome against the dev shell, screenshot read.
@@ -160,6 +162,10 @@ Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - current
 - [x] C98: On the desktop layout "Add an act" and a row's Edit open as a dialog in the middle of the window, and Setup is laid out in columns with no section cut in two. Probe: real Chrome, screenshots read.
 - [x] A14: Anti: under 1100 px (a phone, and the tablet's drawer at 480 px) the page is as it was in v1.8.0. Probe: 390 px frame before and after, compared.
 - [x] A15: Anti: the desktop layout adds no rule to the show: it sends the same actions as the phone page. Probe: `git diff --stat` shows no file under `src/core`.
+- [x] C99: `POST /api/desk` with the soundboard key returns a desk pass that pairs the control page: it may write the state, each ask gives another 12 hours, a stopped phone link leaves it, a new soundboard key ends it, a phone's pass cannot ask for it. Probe: `test/cueapi.test.ts` against the dev shell.
+- [ ] C100: The Kotlin server answers `/api/desk` as the dev shell does, on the tablet (after: C99). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
+- [x] C101: `docs/api.md` tells the Soundboard how to open the controls paired. Probe: Read.
+- [x] A16: Anti: the desk pass reads no lasting key (not the soundboard key, not the tablet's own) and cannot renew itself. Probe: `test/cueapi.test.ts`.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
 - [x] A5: Anti: the pairing QR code is on screen only inside the settings drawer, which closes by itself after three minutes untouched.
@@ -237,7 +243,7 @@ Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - current
 - 2026-12-14: ESC as undo is left to the Soundboard. The timer offers `undo` with two guards (30 s, nothing changed since). Open for Harry: ESC also cuts a jingle that is simply too long, and that must not take the comedian's clock away; proposal: ESC sends undo only inside the first 3 s of a jingle that sent a cue.
 - 2026-12-14: `preshow` always resets (his word). A wrong key at the break would wipe the first half's marks; `undo` and the phones are the way back. A guard was considered and dropped: a rehearsal before doors looks the same as a running show.
 - 2026-12-14: The desk layout starts at 1100 px, not 900: below that a row has no room for the name beside its controls (seen at 920 px: 18 px left). Narrower windows get the phone layout.
-- 2026-12-14: Opening the page from the Soundboard already paired is not built: the soundboard key may send cues only (A12), so the page needs the owner key or a pass. Open question for Harry.
+- 2026-12-14: Opening the page from the Soundboard paired: a desk pass of its own, asked for with the soundboard key. Not the phones' pass: that one could run out mid show (12 hours from its first ask) and "Stop this link" on a phone would cut the laptop off. Cost, accepted on Harry's word: the soundboard key now leads to full control, so A12 was reworded. No second look by Max: the change is one call, held by a test.
 
 ## Verification
 
@@ -327,3 +333,4 @@ Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - current
 - v1.8.0 on the tablet, 2026-12-14 11:03, on Harry's "Deploy and push" (no show on: Comedy Brew, start screen, no clock, last change 12 Dec): versionName 1.7.5 before, 1.8.0 after (www 90d1c88). State v 991 before and after the install, 14 rows, log 8. C94 over the USB forward, keys never printed: wrong key 403; unknown cue 400; preshow "already"; open put the host on (v 992, answer in 0.11 s) and undo put the start screen and the log back (v 993); a 16 character soundboard key that is not the key, the same on a second ask; break and undo with it (v 994, 995); with it a state write, pass, cuekey, cue answer and pack each got 403. Left as found: start screen, 14 rows, none done, log 8, v 995. Multicast lock held, appear on top allowed. Harry builds the ESC and pre-show specifics into the Soundboard (his word, 11:01).
 - v1.9.0 desk layout, 2026-12-14 (local, not on the tablet, not pushed). Real Chrome against the dev shell, 13 and 14 row lineup. C96: 1280 by 800 frame, two columns, last of 14 rows ends at 772 px, no sideways scroll (also at 1110; at 1090 the phone layout). C97: mouse clicks on a row's plus, later, star and Remove, then `GET /api/state` showed 8 min, the new order, headliner and 12 rows; Undo put the row back. C98: Edit and Add open in the middle, the name field takes the typing, Return adds, Esc closes; Setup in three even columns. A14: positions of every heading, button, field and row at 390 and 480 px, Live, Setup and sheet, equal before and after. A15: `git diff --stat -- src/core` empty. `bun test` 122 pass; type check exit 0; no console errors. Not seen: Safari, and a real laptop window on the tablet's address.
 - v1.9.0 on the tablet, 2026-12-14 11:17, on Harry's "deploy and push" (no show on: start screen, no clock): versionName 1.8.0 before, 1.9.0 after (www bab8c2a). State v 995 before and after, 14 rows, log 8. The host page served by the tablet over the USB forward, read in real Chrome: desk layout with his 14 row lineup, all rows on one screen, nothing clicked. Tablet screencap read: Comedy Brew pre-show slide. Multicast lock held. Not seen: Safari, and a laptop on the tablet's WiFi address.
+- v1.10.0 desk pass, 2026-12-14 (local, not on the tablet, not pushed). `bun test`: 123 pass, 0 fail (new test in test/cueapi.test.ts: C99, A16); type check exit 0; `bun run apk` builds. C101: docs/api.md "Opening the controls" written this run. C100 open until a deploy. The Soundboard side (ask, then open the browser) is not built.

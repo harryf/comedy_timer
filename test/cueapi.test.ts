@@ -153,7 +153,44 @@ describe("undo (C90)", () => {
 });
 
 describe("the soundboard key (C93, A12)", () => {
-  test("only the tablet's own key gets it; it sends cues and can do nothing else; a new key stops the old one", async () => {
+  test("it opens the control page: a desk pass that may write the state, lasts through a stopped phone link and goes with the soundboard key (C99)", async () => {
+    const { key } = (await (await post("/api/cuekey", "dev")).json()) as { key: string };
+    expect((await post("/api/desk")).status).toBe(403);
+    expect((await post("/api/desk", "nope")).status).toBe(403);
+    const phone = ((await (await post("/api/pass", "dev")).json()) as { pass: string }).pass;
+    expect((await post("/api/desk", phone)).status).toBe(403);
+
+    const first = (await (await post("/api/desk", key)).json()) as { pass: string; until: number };
+    expect(first.pass).toMatch(/^[a-z0-9]{10}$/);
+    expect(first.pass).not.toBe(phone);
+    expect(first.pass).not.toBe("dev");
+    expect(first.until).toBeGreaterThan(Date.now() + 11 * 3600_000);
+    await new Promise((r) => setTimeout(r, 15));
+    const again = (await (await post("/api/desk", key)).json()) as { pass: string; until: number };
+    expect(again.pass).toBe(first.pass);
+    expect(again.until).toBeGreaterThan(first.until);
+    expect(((await (await post("/api/desk", "dev")).json()) as { pass: string }).pass).toBe(first.pass);
+
+    // It is a full remote, but it reads no lasting key.
+    const now = await tablet();
+    expect((await post(`/api/state?v=${now.v}`, first.pass, now.state)).status).toBe(200);
+    expect((await post("/api/cuekey", first.pass)).status).toBe(403);
+    expect((await post("/api/desk", first.pass)).status).toBe(403);
+
+    // A phone's link is stopped: the laptop stays.
+    await post("/api/pass?end=1", "dev");
+    const later = await tablet();
+    expect((await post(`/api/state?v=${later.v}`, phone, later.state)).status).toBe(403);
+    expect((await post(`/api/state?v=${later.v}`, first.pass, later.state)).status).toBe(200);
+
+    // A new soundboard key takes the page opened with the old one with it.
+    await post("/api/cuekey?new=1", "dev");
+    const last = await tablet();
+    expect((await post(`/api/state?v=${last.v}`, first.pass, last.state)).status).toBe(403);
+    expect((await post("/api/desk", key)).status).toBe(403);
+  });
+
+  test("only the tablet's own key gets it; besides cues and the desk pass it can do nothing; a new key stops the old one", async () => {
     expect((await post("/api/cuekey")).status).toBe(403);
     const { pass } = (await (await post("/api/pass", "dev")).json()) as { pass: string };
     expect((await post("/api/cuekey", pass)).status).toBe(403);

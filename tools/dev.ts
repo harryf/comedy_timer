@@ -35,9 +35,14 @@ function wakeAll() {
 const PASS_MS = Number(process.env.TIMER_PASS_MS ?? 12 * 3600_000);
 let pass: string | null = null;
 let passUntil = 0;
+// The desk pass: what the soundboard opens the control page with. Its own key, so "Stop this link"
+// on a phone does not cut the laptop off, and every ask gives it another 12 hours.
+let desk: string | null = null;
+let deskUntil = 0;
 function paired(req: Request): boolean {
   const sent = req.headers.get("x-timer-key");
-  return sent === KEY || (pass !== null && sent === pass && Date.now() < passUntil);
+  const now = Date.now();
+  return sent === KEY || (pass !== null && sent === pass && now < passUntil) || (desk !== null && sent === desk && now < deskUntil);
 }
 
 const newKey = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
@@ -108,8 +113,21 @@ Bun.serve({
     if (url.pathname === "/api/cuekey" && req.method === "POST") {
       // Only the tablet's own key: a pass runs out after 12 hours and must not leave a lasting key behind.
       if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
-      if (cueKey === null || url.searchParams.has("new")) cueKey = newKey(16);
+      if (cueKey === null || url.searchParams.has("new")) {
+        cueKey = newKey(16);
+        // A page opened with the old soundboard key goes with it.
+        desk = null;
+        deskUntil = 0;
+      }
       return json(JSON.stringify({ key: cueKey }));
+    }
+    if (url.pathname === "/api/desk" && req.method === "POST") {
+      // The soundboard key or the tablet's own key. Not a phone's pass: a link that runs out must not make one that lasts longer.
+      const sent = req.headers.get("x-timer-key");
+      if (sent !== KEY && (cueKey === null || sent !== cueKey)) return json(`{"error":"key"}`, 403);
+      if (desk === null || Date.now() >= deskUntil) desk = newKey(10);
+      deskUntil = Date.now() + PASS_MS;
+      return json(JSON.stringify({ pass: desk, until: deskUntil }));
     }
     if (url.pathname === "/api/cue" && req.method === "GET") {
       if (!paired(req)) return json(`{"error":"key"}`, 403);

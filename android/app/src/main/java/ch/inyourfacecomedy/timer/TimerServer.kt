@@ -24,6 +24,8 @@ import java.security.SecureRandom
  *   POST /api/state?v=<v>        header X-Timer-Key; 409 when v is stale, 403 without the key
  *   POST /api/pass[?end=1]       header X-Timer-Key; {"pass":..,"until":..}: a second key for more phones, good for 12 hours.
  *                                It is made on the first ask and stays the same until it runs out or is ended.
+ *   POST /api/desk               header X-Timer-Key (the key or the soundboard key); {"pass":..,"until":..}: the key the
+ *                                soundboard opens the control page with. Every ask gives it another 12 hours.
  *   POST /api/cue                header X-Timer-Key (the key, the pass or the soundboard key); body {"cue":"next","id":".."}.
  *                                A moment from another app (docs/api.md). It is queued, the display page runs it,
  *                                and its answer is handed back; 503 when no display took it in time.
@@ -43,6 +45,9 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
     /** The key handed to further phones, and when it stops working. Guarded by lock. */
     private var pass: String? = prefs.getString("pass", null)
     private var passUntil = prefs.getLong("passUntil", 0L)
+    /** The key the soundboard opens the control page with, and when it stops working. Guarded by lock. */
+    private var desk: String? = prefs.getString("desk", null)
+    private var deskUntil = prefs.getLong("deskUntil", 0L)
 
     init {
         key = prefs.getString("key", null) ?: newKey().also { prefs.edit().putString("key", it).apply() }
@@ -84,6 +89,7 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             uri == "/api/state" && session.method == Method.POST -> postState(session)
             uri == "/api/pass" && session.method == Method.POST -> pass(session)
             uri == "/api/cuekey" && session.method == Method.POST -> cueKey(session)
+            uri == "/api/desk" && session.method == Method.POST -> desk(session)
             uri == "/api/cue" && session.method == Method.GET -> waitingCues(session)
             uri == "/api/cue" && session.method == Method.POST -> if (session.parameters["done"] != null) cueDone(session) else cue(session)
             uri == "/api/info" -> info(session)
@@ -146,13 +152,16 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
 
     private fun same(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
 
-    /** The tablet's own key, or the pass for further phones while it lasts. Both may do the same things. */
+    /** The tablet's own key, the pass for further phones or the soundboard's desk pass while they last. All may do the same things. */
     private fun paired(session: IHTTPSession): Boolean {
         val sent = session.headers["x-timer-key"] ?: return false
         if (same(sent, key)) return true
         synchronized(lock) {
-            val p = pass ?: return false
-            return System.currentTimeMillis() < passUntil && same(sent, p)
+            val now = System.currentTimeMillis()
+            val p = pass
+            if (p != null && now < passUntil && same(sent, p)) return true
+            val d = desk
+            return d != null && now < deskUntil && same(sent, d)
         }
     }
 
@@ -197,9 +206,30 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         synchronized(lock) {
             if (cueKey == null || session.parameters["new"] != null) {
                 cueKey = newKey(16)
-                prefs.edit().putString("cueKey", cueKey).apply()
+                // A page opened with the old soundboard key goes with it.
+                desk = null
+                deskUntil = 0L
+                prefs.edit().putString("cueKey", cueKey).remove("desk").remove("deskUntil").apply()
             }
             return json(Response.Status.OK, JSONObject().put("key", cueKey).toString())
+        }
+    }
+
+    /**
+     * The desk pass, for the soundboard key or the tablet's own key. Not for a phone's pass: a link
+     * that runs out must not make one that lasts longer. Its own key, so "Stop this link" on a phone
+     * does not cut the laptop off; every ask gives it another 12 hours.
+     */
+    private fun desk(session: IHTTPSession): Response {
+        val sent = session.headers["x-timer-key"] ?: return forbidden()
+        synchronized(lock) {
+            val k = cueKey
+            if (!same(sent, key) && (k == null || !same(sent, k))) return forbidden()
+            val now = System.currentTimeMillis()
+            if (desk == null || now >= deskUntil) desk = newKey()
+            deskUntil = now + PASS_MS
+            prefs.edit().putString("desk", desk).putLong("deskUntil", deskUntil).apply()
+            return json(Response.Status.OK, JSONObject().put("pass", desk).put("until", deskUntil).toString())
         }
     }
 

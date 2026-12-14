@@ -378,7 +378,7 @@ function shareView(): string {
 /** Setup, Soundboard: the key another app needs to send cues (docs/api.md). */
 function soundboardView(s: State): string {
   const last = s.cue ? `<p class="hint">Last cue from the soundboard: ${esc(s.cue.name)} at ${clockTime(s.cue.at + (Date.now() - sync.now()))}.</p>` : "";
-  const hint = `<p class="hint">The soundboard on the Mac can step the show: its playlists and jingles reset it, open it, start and end sets, and bring up the break and the end. It finds the tablet on the WiFi by itself and needs this key once. The key sends those cues and can do nothing else.</p>`;
+  const hint = `<p class="hint">The soundboard on the Mac can step the show: its playlists and jingles reset it, open it, start and end sets, and bring up the break and the end. It finds the tablet on the WiFi by itself and needs this key once. With it the soundboard sends those cues and opens this control page on the Mac, paired for 12 hours. "Make a new key" stops both.</p>`;
   if (!cueKey) {
     return `<h2>Soundboard</h2>
     <button class="btn" data-do="cuekey" ${paired() ? "" : "disabled"}>Show the soundboard key</button>
