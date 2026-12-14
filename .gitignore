@@ -9,3 +9,4 @@ android/local.properties
 .dev-pack/
 .timer-remote.json
 .timer-remote-undo.json
+.dev-boards/

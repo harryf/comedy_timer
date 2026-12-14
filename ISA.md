@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 120/126
-iteration: 9
+progress: 125/133
+iteration: 10
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T12:50:00+01:00
+updated: 2026-12-14T14:25:00+01:00
 ---
 
 ## Problem
@@ -55,6 +55,8 @@ Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - current
 Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paired form the soundboard".
 
 Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard sends the API call to play the break, this doesn't update the state of the show to the break - the next comedian is the first comedian. I think we need to fix that in case someone accidentally presses the pre-show playlist, resets the show, then realises the break playlist should be playing. There may be more cases like this e.g. if we jump to a specific comedian in the list, that the state continues from there. Also in the control app "Add an Act" - it would be great to have an optional "After" field in the "Add an Act" dialog so an act can be inserted into a specific place in the lineup".
+
+Tenth goal, 2026-12-14, Harry: "I want to be able to store the soundboards on the tablet so they can be downloaded into the soundboard. Let's make and API and storage for that (including delete) which work only when you have he API token. The store soundboards should be able to survive app updates and note they don't need to be directly linked to the lineup of a specific show."
 
 ## Claims
 
@@ -172,6 +174,13 @@ Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard s
 - [x] C104: The `restart` cue on an untouched show starts the second half (after: C103). Probe: `test/place.test.ts`.
 - [x] C105: The Add sheet has "Place in the lineup": automatic (named), first, or after any row; the act lands there, in that row's half. Probe: `test/place.test.ts`; real Chrome at 1280 px, state read back; the sheet read at 390 and 480 px.
 - [x] C106: v1.11.0 runs on the tablet with the saved state intact (after: C102). Probe: after a deploy, versionName and the state over USB.
+- [x] C107: A board file is stored under a name, listed with size, time and SHA-256, read back byte for byte, replaced by a second store under the same name, and deleted. Probe: `test/boards.test.ts` against the dev shell; a real pack of about 200 MB by curl, sums compared.
+- [x] C108: A board is kept whole or not at all: an upload that breaks off, is too large or has a name that could leave the folder stores nothing and leaves the board that was there. Probe: `test/boards.test.ts`.
+- [ ] C109: The Kotlin server answers the board calls as the dev shell does, on the tablet (after: C107). Probe: `bun run apk` builds; after a deploy, `bun run remote boards put`, list, get and rm with a real pack, sums compared.
+- [ ] C110: Boards on the tablet survive an app update (after: C109). Probe: store one, `bun run deploy`, list again.
+- [x] C111: `docs/api.md` "Boards" tells the Soundboard how to list, store, fetch and delete. Probe: Read.
+- [x] A19: Anti: without the soundboard key or the tablet's own key nothing of the store answers: no list, no file, no write, no delete; a phone's pass, the desk pass and an old soundboard key are refused. Probe: `test/boards.test.ts`.
+- [x] A20: Anti: boards are apart from the show: a state write and a restart of the server leave them. Probe: `test/boards.test.ts`; `git diff --stat` shows no file under `src`.
 - [x] A17: Anti: in a running show a jump stays a change of order: the act passed over stays open, the button offers BREAK (rule of v1.5.1 kept). Probe: `test/place.test.ts`, `test/shows.test.ts`.
 - [x] A18: Anti: the end screen marks no row done, so a wrong End key cannot close the show for the soundboard. Probe: `git diff` of the "screen" case; `test/cue.test.ts` unchanged and green.
 - [x] A16: Anti: the desk pass reads no lasting key (not the soundboard key, not the tablet's own) and cannot renew itself. Probe: `test/cueapi.test.ts`.
@@ -191,6 +200,7 @@ Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard s
 - Whether this Tab A11+ can open its own hotspot: it is the WiFi only SM-X230, yet dumpsys wifi shows a saved access point name, so it may. Untested.
 - System bars: one capture 3 s after switching back from Settings showed the status bar and taskbar over the app; the first launch showed none. Recheck once the tablet is left alone; if they stay, re-hide on inset changes.
 - Mounting, power and brightness in the real room.
+- The Soundboard side of the board store (list, send, fetch, delete from its own window) is not built; `docs/api.md` "Boards" is its contract. No page of the timer shows the boards.
 - The soundboard side of the cues (find the tablet by Bonjour, keep the key in the Keychain, send a cue per moment, what ESC does) is not built; `docs/api.md` is its contract.
 
 ## Test Strategy
@@ -254,6 +264,8 @@ Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard s
 - 2026-12-14: The desk layout starts at 1100 px, not 900: below that a row has no room for the name beside its controls (seen at 920 px: 18 px left). Narrower windows get the phone layout.
 - 2026-12-14: Where the show stands after a mistake. Break always closes the first half (cue and button alike: one rule). A jump marks rows above done only on an untouched show: in a running show the host skips a late act on purpose and the v1.5.1 rule (no break by itself, BREAK on the button) stays. End marks nothing: End beside Break on the pad, and a show closed by mistake would refuse every later cue. Known cost: Break hit by mistake before or during the first half now skips the rest of it (undo for 30 s, the preshow cue, or a click on the row brings it back). Tried and dropped: making a passed-over act next at the end of its half (it broke the no-show rule of v1.5.1).
 - 2026-12-14: Opening the page from the Soundboard paired: a desk pass of its own, asked for with the soundboard key. Not the phones' pass: that one could run out mid show (12 hours from its first ask) and "Stop this link" on a phone would cut the laptop off. Cost, accepted on Harry's word: the soundboard key now leads to full control, so A12 was reworded. No second look by Max: the change is one call, held by a test.
+- 2026-12-14 Boards are whole files under a name, not unpacked: the tablet stays a store (Kotlin rule), and the Soundboard already has its pack format. One board per name, replaced on a second store; versions are the Soundboard's business (its pack names carry the minute). Keys: the soundboard key and the tablet's own, never a pass (Harry: "only when you have the API token"). Limits are my choice: 1 GB a board, 50 boards, 1 GB of the tablet kept free.
+- 2026-12-14 With it, the state write now reads its body before the key check (as the cue call does): the 403 then 400 quirk seen at the v1.10.0 probe. Unproven until the tablet is on the cable.
 
 ## Verification
 
@@ -347,3 +359,4 @@ Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard s
 - v1.10.0 on the tablet, 2026-12-14 11:58, on Harry's "deploy" (he was trying the show by hand: break screen, 8 of 14 done, no clock): versionName 1.9.0 before, 1.10.0 after (www 679038f). State v 1017 before, 1018 after my one probe write of the same state. C100 over the USB forward, keys never printed: no key 403, wrong key 403; with the soundboard key a 10 character pass that is neither other key, 12.0 hours, the same on a second ask with a later end; state write with it 200, with the soundboard key 403; cuekey and desk with the desk pass 403. Tablet screencap read: end of half slide, whole and sharp. Multicast lock held. Found, not fixed: a refused state write leaves its body unread, and the next call on the same connection got 400 (seen once in the probe; 403 three times on fresh connections).
 - v1.11.0 show position and Add place, 2026-12-14 12:45 (local, not on the tablet, not pushed). Reproduced first: test/place.test.ts written before the change, 12 of 19 failing. After: `bun test` 142 pass, 0 fail; type check exit 0. Two old tests in test/shows.test.ts: one kept as is (no-show rule), one reordered (it began the show in the second half, which now closes the first). Dev shell, display and desk page in real Chrome: cues open, next, next, next, preshow, break by curl, state read back: break screen, 6 first half rows done, next Host second half (C102). After a preshow cue, a click on row 4 and START: rows 1 to 3 done, row 5 next (C103). Add dialog: 15 options, "After Jack Roberts" chosen, Zed Test landed behind him in half 2 (C105); sheet read at 390 and 480 px, no sideways scroll; no console errors. C106 open until a deploy.
 - v1.11.0 on the tablet, 2026-12-14 12:47, on his "deploy and push": versionName 1.10.0 before, 1.11.0 after (www d1907ca). State v 1045 before and after (Comedy Brew, end screen, 4 of 14 done, no clock); I sent no cue and no write. The tablet serves the new host.js (place field) and display.js. Screencap read: thank you slide, whole and sharp. Multicast lock held. The new rules themselves were not run on the tablet (they live in the pages, proven on the dev shell).
+- v1.12.0 board store, 2026-12-14 14:25 (local, not on the tablet, not pushed; the tablet was not on the cable). test/boards.test.ts written first: 10 of 10 failing. After: `bun test` 152 pass, 0 fail; type check of tools/dev.ts, tools/remote.ts and the test exit 0; `bun run apk` builds with the Kotlin store. C107 by hand on the dev shell with curl and the soundboard key: BunkerBuddies packed with zip -0 (207,314,636 bytes) stored in 0.2 s, listed, fetched, sha256 equal on both sides (5e0c5c9c0565), unzip lists 52 files; wrong key on a 207 MB upload 403; list with no key 403; delete 200, list empty, folder empty. C109 and C110 open until a deploy. `bun run remote boards` was type checked only: it talks to the tablet.

@@ -13,6 +13,7 @@ import java.net.URL
 import java.net.NetworkInterface
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.text.Normalizer
 
 /**
  * A dumb store with a web server in front. It keeps one JSON document (the
@@ -31,6 +32,8 @@ import java.security.SecureRandom
  *                                and its answer is handed back; 503 when no display took it in time.
  *   GET  /api/cue?wait=1         the display page waits here for cues; POST /api/cue?done=<id> is its answer
  *   POST /api/cuekey[?new=1]     the tablet's own key only; {"key":..}: the soundboard key, which may send cues and nothing else
+ *   GET  /api/boards             the tablet's own key or the soundboard key only; soundboards kept for the Soundboard app
+ *   PUT, GET, DELETE /api/boards/<name>   store (the body is the board file), read back, remove (docs/api.md, "Boards")
  *   GET  /api/info               address and pairing key, for the tablet's own screen only
  *   GET  /api/net                network log (key, or the tablet itself)
  */
@@ -64,6 +67,8 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             Log.w(TAG, "saved state unreadable, starting empty", e)
         }
         dropStaleOverlay()
+        // An upload the app did not live to finish.
+        boards.listFiles { x -> x.name.endsWith(".tmp") }?.forEach { it.delete() }
     }
 
     /** A freshly installed APK carries a newer pack than an older refresh: let the APK win. */
@@ -92,6 +97,7 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             uri == "/api/desk" && session.method == Method.POST -> desk(session)
             uri == "/api/cue" && session.method == Method.GET -> waitingCues(session)
             uri == "/api/cue" && session.method == Method.POST -> if (session.parameters["done"] != null) cueDone(session) else cue(session)
+            uri == "/api/boards" || uri.startsWith("/api/boards/") -> boards(session)
             uri == "/api/info" -> info(session)
             uri == "/api/net" -> net(session)
             uri == "/api/mirror" && session.method == Method.POST -> mirror(session)
@@ -307,6 +313,137 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         }
     }
 
+    // ---- soundboards kept for the Soundboard app --------------------------------
+    // One file per board in filesDir/boards: apart from the show state, and an app update leaves
+    // filesDir alone. A store and nothing more: what is in a board is the Soundboard's business.
+
+    private val boards get() = File(ctx.filesDir, "boards")
+    private val boardLock = Object()
+
+    private fun boardFile(name: String) = File(boards, "$name.soundboard")
+
+    /** The board's SHA-256, from the note written beside it, or worked out again when the note is missing or older. */
+    private fun boardSha(file: File): String {
+        val note = File(file.path + ".sha")
+        if (note.isFile && note.lastModified() >= file.lastModified()) return note.readText().trim()
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return hex(digest).also { note.writeText(it) }
+    }
+
+    private fun hex(digest: MessageDigest) = digest.digest().joinToString("") { "%02x".format(it) }
+
+    private fun boardNames() = boards.listFiles { x -> x.isFile && x.name.endsWith(".soundboard") }?.map { it.name.removeSuffix(".soundboard") } ?: emptyList()
+
+    /**
+     * An answer to a request whose body was not read. A small body is read and thrown away, so the
+     * sender gets the answer and the connection stays good. A large one (a whole board) is not worth
+     * the WiFi: the connection is closed after the answer.
+     */
+    private fun closing(response: Response) = response.also { it.addHeader("Connection", "close") }
+
+    private fun refusing(session: IHTTPSession, response: Response): Response {
+        var left = session.headers["content-length"]?.toLongOrNull() ?: 0L
+        if (left > MAX_BODY || session.headers["transfer-encoding"] != null) return closing(response)
+        val buffer = ByteArray(16 * 1024)
+        while (left > 0) {
+            val n = session.inputStream.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+            if (n < 0) break
+            left -= n
+        }
+        return response
+    }
+
+    private fun boards(session: IHTTPSession): Response {
+        val uri = session.uri
+        val method = session.method
+        // The tablet's own key or the soundboard key. Not a phone's pass and not the desk pass: boards are the Soundboard's.
+        val sent = session.headers["x-timer-key"]
+        val k = synchronized(lock) { cueKey }
+        if (sent == null || (!same(sent, key) && (k == null || !same(sent, k)))) return refusing(session, forbidden())
+        if (uri == "/api/boards") {
+            if (method != Method.GET) return refusing(session, json(Response.Status.METHOD_NOT_ALLOWED, """{"error":"method"}"""))
+            val list = JSONArray()
+            synchronized(boardLock) {
+                for (name in boardNames().sortedBy { it.lowercase() }) {
+                    val file = boardFile(name)
+                    list.put(JSONObject().put("name", name).put("bytes", file.length()).put("sha256", boardSha(file)).put("saved", file.lastModified()))
+                }
+            }
+            boards.mkdirs()
+            return json(Response.Status.OK, JSONObject().put("boards", list).put("free", boards.usableSpace).put("max", MAX_BOARD_BYTES).toString())
+        }
+        if (method != Method.GET && method != Method.PUT && method != Method.DELETE) return refusing(session, json(Response.Status.METHOD_NOT_ALLOWED, """{"error":"method"}"""))
+        // NanoHTTPD has taken the percent signs out of the address already.
+        val name = Normalizer.normalize(uri.removePrefix("/api/boards/"), Normalizer.Form.NFC)
+        if (!BOARD_NAME.matches(name)) return refusing(session, json(Response.Status.BAD_REQUEST, """{"error":"name"}"""))
+        val file = boardFile(name)
+        return when (method) {
+            Method.GET -> synchronized(boardLock) {
+                if (!file.isFile) return json(Response.Status.NOT_FOUND, """{"error":"not found"}""")
+                val response = newFixedLengthResponse(Response.Status.OK, "application/octet-stream", file.inputStream(), file.length())
+                response.addHeader("Content-Disposition", "attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20") + ".soundboard")
+                response.addHeader("X-Board-Sha256", boardSha(file))
+                response.addHeader("Cache-Control", "no-store")
+                response
+            }
+            Method.DELETE -> synchronized(boardLock) {
+                if (!file.isFile) return json(Response.Status.NOT_FOUND, """{"error":"not found"}""")
+                File(file.path + ".sha").delete()
+                if (file.delete()) json(Response.Status.OK, """{"ok":true}""") else json(Response.Status.INTERNAL_ERROR, """{"error":"delete"}""")
+            }
+            else -> storeBoard(session, name, file)
+        }
+    }
+
+    private fun storeBoard(session: IHTTPSession, name: String, file: File): Response {
+        val given = session.headers["content-length"]
+            ?: return refusing(session, if (session.headers["transfer-encoding"] != null) json(LENGTH_REQUIRED, """{"error":"length"}""") else json(Response.Status.BAD_REQUEST, """{"error":"body"}"""))
+        val length = given.toLongOrNull()
+        if (length == null || length <= 0) return refusing(session, json(Response.Status.BAD_REQUEST, """{"error":"body"}"""))
+        if (length > MAX_BOARD_BYTES) return refusing(session, json(TOO_LARGE, """{"error":"size"}"""))
+        boards.mkdirs()
+        val replaced = file.isFile
+        if (!replaced && boardNames().size >= MAX_BOARDS) return refusing(session, json(NO_ROOM, """{"error":"count"}"""))
+        if (boards.usableSpace - length < BOARD_KEEP_FREE) return refusing(session, json(NO_ROOM, """{"error":"room"}"""))
+        // Into a file of its own first: a board is there whole or not at all.
+        val tmp = File(boards, "up-${newKey(8)}.tmp")
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var left = length
+            tmp.outputStream().use { out ->
+                val buffer = ByteArray(64 * 1024)
+                while (left > 0) {
+                    val n = session.inputStream.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                    out.write(buffer, 0, n)
+                    left -= n
+                }
+            }
+            if (left > 0) return closing(json(Response.Status.BAD_REQUEST, """{"error":"short"}"""))
+            val sha = hex(digest)
+            synchronized(boardLock) {
+                if (!tmp.renameTo(file)) return json(Response.Status.INTERNAL_ERROR, """{"error":"rename"}""")
+                File(file.path + ".sha").writeText(sha)
+                return json(Response.Status.OK, JSONObject().put("name", name).put("bytes", length).put("sha256", sha).put("saved", file.lastModified()).put("replaced", replaced).toString())
+            }
+        } catch (e: IOException) {
+            // The sender went away or the disk refused: nothing is kept, the board that was there stays.
+            Log.w(TAG, "board upload failed: ${e.message}")
+            return closing(json(Response.Status.BAD_REQUEST, """{"error":"short"}"""))
+        } finally {
+            tmp.delete()
+        }
+    }
+
     // ---- content overlay -----------------------------------------------------
     // The APK ships a content pack in assets/www/pack. Files written to
     // filesDir/pack win over it, so content can be refreshed without a rebuild.
@@ -386,8 +523,10 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
     }
 
     private fun postState(session: IHTTPSession): Response {
+        // The body is read before the key is checked, so a refused write leaves nothing unread on the connection.
+        val read = jsonBody(session)
         if (!paired(session)) return json(Response.Status.FORBIDDEN, """{"error":"key"}""")
-        val body = jsonBody(session) ?: return json(Response.Status.BAD_REQUEST, """{"error":"body"}""")
+        val body = read ?: return json(Response.Status.BAD_REQUEST, """{"error":"body"}""")
         val based = session.parameters["v"]?.firstOrNull()?.toLongOrNull()
         synchronized(lock) {
             if (based != version) return json(Response.Status.CONFLICT, envelope())
@@ -438,7 +577,7 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         return response
     }
 
-    private fun json(status: Response.Status, body: String): Response {
+    private fun json(status: Response.IStatus, body: String): Response {
         val response = newFixedLengthResponse(status, "application/json; charset=utf-8", body)
         response.addHeader("Cache-Control", "no-store")
         return response
@@ -461,6 +600,19 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         private const val SITE_HOST = "inyourfacecomedy.ch"
         private const val MAX_MIRROR_ITEMS = 20
         private const val MAX_MIRROR_BYTES = 3_000_000L
+        // Boards: 1 GB each at most, 50 of them, and 1 GB of the tablet stays free.
+        private const val MAX_BOARD_BYTES = 1024L * 1024 * 1024
+        private const val MAX_BOARDS = 50
+        private const val BOARD_KEEP_FREE = 1024L * 1024 * 1024
+        // A letter or digit first and last (or a closing bracket last), 80 characters at most: no path, no hidden file.
+        private val BOARD_NAME = Regex("""^[\p{L}\p{N}](?:[\p{L}\p{N} ._()&'-]{0,78}[\p{L}\p{N})])?$""")
+        private fun status(code: Int, text: String) = object : Response.IStatus {
+            override fun getDescription() = "$code $text"
+            override fun getRequestStatus() = code
+        }
+        private val LENGTH_REQUIRED = status(411, "Length Required")
+        private val TOO_LARGE = status(413, "Payload Too Large")
+        private val NO_ROOM = status(507, "Insufficient Storage")
         private val SAFE_PATH = Regex("""^((photos|flyers)/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp|json)$""")
         private val FRESH = setOf("html", "js", "css", "json")
         private val MIME = mapOf(

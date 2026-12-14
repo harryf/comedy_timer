@@ -17,12 +17,16 @@
 //   bun run remote reset             start the show over: every act still to come, pre-show screen
 //   bun run remote undo              put back the state from before this tool's last change
 //   bun run remote cue <name>        send a cue as the soundboard does: preshow, open, next, break, restart, end, undo
+//   bun run remote boards            the soundboards kept on the tablet
+//   bun run remote boards put <file> [name]   keep a board file (.soundboard) there, under its file name or the name given
+//   bun run remote boards get <name> [folder] copy one back to this Mac (default: the current folder)
+//   bun run remote boards rm <name>  delete one from the tablet
 //
 // Add --usb to any command to go over the cable (adb forward, port 18080) instead of WiFi.
 // The address and key live in .timer-remote.json (mode 600, gitignored). The key is never printed.
 
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { normalize, reduce, type Action, type State } from "../src/core/state";
 import { commandFor, summary } from "../src/core/remote";
 import type { Pack } from "../src/core/lineup";
@@ -188,6 +192,45 @@ if (verb === "cue") {
   if (res.status === 404 || res.status === 405) fail("The tablet's app is too old for cues. It needs v1.8.0.");
   console.log(`${res.status} ${await res.text()}`);
   process.exit(res.ok ? 0 : 1);
+}
+
+if (verb === "boards") {
+  // The store the Soundboard uses (docs/api.md, "Boards"), with this Mac's key.
+  const headers = { "x-timer-key": cfg.key };
+  const at = (name: string) => `${url}/api/boards/${encodeURIComponent(name)}`;
+  const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+  const ask = async (address: string, init: RequestInit & { duplex?: string } = {}) => {
+    const res = await fetch(address, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } }).catch(() => fail(`Cannot reach the tablet at ${url}, or it closed the connection.`));
+    if (res.status === 403) fail("The tablet refused the key. Pair again with the cable in: bun run remote pair");
+    if (res.status === 405 || (res.status === 404 && !address.includes("/api/boards/"))) fail("The tablet's app is too old to keep boards. It needs v1.12.0.");
+    if (res.status === 400) fail(`The tablet refused the name or the file: ${await res.text()}`);
+    if (res.status === 404) fail("No board of that name on the tablet.");
+    if (res.status === 413) fail("That board is over the tablet's size limit (1 GB).");
+    if (res.status === 507) fail(`The tablet has no room for it: ${await res.text()}`);
+    if (!res.ok) fail(`The tablet answered ${res.status}.`);
+    return res;
+  };
+  const [, what, first, second] = args;
+  if (what === undefined) {
+    const { boards, free } = (await (await ask(`${url}/api/boards`)).json()) as { boards: { name: string; bytes: number; sha256: string; saved: number }[]; free: number };
+    for (const b of boards) console.log(`${b.name}   ${mb(b.bytes)}   ${new Date(b.saved).toLocaleString("sv-SE").slice(0, 16)}   ${b.sha256.slice(0, 12)}`);
+    console.log(`${boards.length} board${boards.length === 1 ? "" : "s"} on the tablet, ${(free / 1024 ** 3).toFixed(1)} GB free.`);
+  } else if (what === "put" && first) {
+    const file = Bun.file(first);
+    if (!(await file.exists())) fail(`No file at ${first}.`);
+    const name = second ?? basename(first).replace(/\.soundboard$/, "");
+    const b = (await (await ask(at(name), { method: "PUT", body: file })).json()) as { bytes: number; sha256: string; replaced: boolean };
+    console.log(`${b.replaced ? "Replaced" : "Stored"} "${name}" on the tablet: ${mb(b.bytes)}, sha256 ${b.sha256.slice(0, 12)}.`);
+  } else if (what === "get" && first) {
+    const res = await ask(at(first));
+    const target = join(second ?? ".", first + ".soundboard");
+    const bytes = await Bun.write(target, res);
+    console.log(`Copied "${first}" to ${target}: ${mb(bytes)}, sha256 ${(res.headers.get("x-board-sha256") ?? "").slice(0, 12)}.`);
+  } else if (what === "rm" && first) {
+    await ask(at(first), { method: "DELETE" });
+    console.log(`Deleted "${first}" from the tablet.`);
+  } else fail("Use: boards | boards put <file> [name] | boards get <name> [folder] | boards rm <name>");
+  process.exit(0);
 }
 
 if (verb === "undo") {

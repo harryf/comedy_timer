@@ -115,7 +115,7 @@ Other status codes: `403` wrong or missing key. `400` unknown cue, bad id or no 
 
 Reading needs none. A cue needs one of three in `X-Timer-Key`:
 
-- The soundboard key: made for this. It may send cues and ask for the desk pass (next section), and nothing else: by itself it cannot load or clear a lineup, write the state, add phones or read any lasting key. It does not run out and stays the same on every WiFi. A phone paired by the tablet's own QR code shows it under Setup, Soundboard, and can replace it there (the old one stops at once). `POST /api/cuekey` (`?new=1` for a new one) with the tablet's own key is the call behind that.
+- The soundboard key: made for this. It may send cues, ask for the desk pass (next section) and keep boards on the tablet ("Boards"), and nothing else: by itself it cannot load or clear a lineup, write the state, add phones or read any lasting key. It does not run out and stays the same on every WiFi. A phone paired by the tablet's own QR code shows it under Setup, Soundboard, and can replace it there (the old one stops at once). `POST /api/cuekey` (`?new=1` for a new one) with the tablet's own key is the call behind that.
 - The tablet's own key, or the pass of an added phone (12 hours): they may do everything anyway.
 
 Keep the key in the Keychain, not in a file or a board. It travels in a header over plain HTTP on the venue WiFi, as the phones' key does. Somebody who took the trouble to read it off the air could step the show back and forth, and since v1.10.0 open the controls as the soundboard does. "Make a new key" under Setup, Soundboard shuts them out again.
@@ -137,6 +137,50 @@ answers `{"pass": "k3m9...", "until": 1765750000000}`. Open `http://<tablet>:808
 - It is apart from the link for more phones: "Stop this link" on a phone leaves the laptop paired. A new soundboard key ends it.
 - `403`: wrong key. `404` or `405`: the tablet runs a version before 1.10.0.
 - Put the pass after `#`, never after `?`: what follows `#` is not sent over the network.
+
+## Boards: soundboards kept on the tablet
+
+Since 1.12.0 the tablet keeps board files for the Soundboard, so a board made on one Mac can be fetched on another at the venue. The tablet does not open them: a board is one file of bytes under a name. Boards have nothing to do with the lineup or the show: no reset touches them, and they stay through app updates (only removing the app from the tablet, or clearing its data, deletes them).
+
+Every call needs the soundboard key or the tablet's own key in `X-Timer-Key`, the list too. A phone's pass and the desk pass are refused.
+
+| Call | Does |
+|---|---|
+| `GET /api/boards` | The list |
+| `PUT /api/boards/<name>` | Keeps the body under that name; a board of that name is replaced |
+| `GET /api/boards/<name>` | The file back, byte for byte |
+| `DELETE /api/boards/<name>` | Removes it |
+
+```
+GET http://<tablet>:8080/api/boards
+X-Timer-Key: <the soundboard key>
+
+{ "boards": [ { "name": "IN YOUR FACE 2026-12-14 1143", "bytes": 109051904,
+                "sha256": "5e0c5c9c...", "saved": 1797254032174 } ],
+  "free": 74336088064, "max": 1073741824 }
+```
+
+`saved` is the tablet's clock in ms when the board arrived, `free` the room left on the tablet, `max` the largest board it takes (1 GB). The list is in order of name.
+
+**The name** is the last part of the address, percent-encoded as UTF-8, without the `.soundboard` ending. It starts with a letter or digit and ends with one (or a closing bracket); in between letters, digits, spaces and `. _ - ( ) & '`; 80 characters at most. Umlauts are fine. So the pack names the Soundboard makes (`IN YOUR FACE 2026-12-14 1143`) pass as they are. Upper and lower case count: `Brew` and `brew` are two boards.
+
+**Storing.** The body is the pack file as it is, with `Content-Length` (no chunked upload). The answer is `{"name", "bytes", "sha256", "saved", "replaced"}`: compare `sha256` with the file's own to know it arrived whole. A board is kept whole or not at all: an upload that breaks off leaves the board that was there.
+
+**Fetching.** `Content-Length` is the size and the header `X-Board-Sha256` the same sum as in the list, so the Soundboard can tell "I have this one" from the list alone and check a download after.
+
+| Status | Meaning |
+|---|---|
+| `200` | Done |
+| `400` | `"error": "name"`: not a name the tablet takes. `"body"`: nothing sent. `"short"`: the upload broke off |
+| `403` | Wrong or missing key |
+| `404` | No board of that name. On `GET /api/boards` itself: the tablet runs a version before 1.12.0 |
+| `411` | A chunked upload: send `Content-Length` |
+| `413` | Larger than `max` |
+| `507` | `"room"`: the tablet would be left with under 1 GB free. `"count"`: 50 boards are kept already |
+
+Ask for the list before an upload. A refused upload of a large file is not read to its end: the tablet answers and closes the connection, and the sender may see a broken connection in place of the `403`. The list tells the same with a few bytes.
+
+`bun run remote boards` on the paired Mac lists them, `boards put <file>`, `boards get <name> [folder]` and `boards rm <name>` do the rest.
 
 ### Trying it
 

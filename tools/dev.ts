@@ -2,7 +2,7 @@
 // server: GET /api/state (long poll), POST /api/state, GET /api/info.
 //   bun tools/dev.ts [port]        then open /display.html and /host.html#k=dev
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { join, normalize } from "node:path";
 
 const WWW = join(import.meta.dir, "../android/app/src/main/assets/www");
@@ -63,6 +63,106 @@ const mayCue = (req: Request) => paired(req) || (cueKey !== null && req.headers.
 // the state remembers the id of the last cue applied.
 const open = (c: Cue) => c.answer === null && Date.now() - c.at < CUE_WAIT_MS;
 
+// Soundboards kept for the Soundboard app (docs/api.md, "Boards"): one file per board in a folder
+// of its own, apart from the show state. Only the soundboard key and the tablet's own key reach them.
+const BOARDS = process.env.TIMER_BOARDS ?? join(import.meta.dir, "../.dev-boards");
+const BOARD_MAX = Number(process.env.TIMER_BOARD_MAX ?? 1024 ** 3);
+const BOARD_COUNT = 50;
+const BOARD_KEEP_FREE = Number(process.env.TIMER_BOARD_FREE ?? 0);
+// A letter or digit first and last (or a closing bracket last), 80 characters at most: no path, no hidden file.
+const BOARD_NAME = /^[\p{L}\p{N}](?:[\p{L}\p{N} ._()&'-]{0,78}[\p{L}\p{N})])?$/u;
+const boardFile = (name: string) => join(BOARDS, name + ".soundboard");
+const boardFree = () => {
+  mkdirSync(BOARDS, { recursive: true });
+  const s = statfsSync(BOARDS);
+  return s.bavail * s.bsize;
+};
+async function boardSha(file: string): Promise<string> {
+  const note = file + ".sha";
+  if (existsSync(note) && statSync(note).mtimeMs >= statSync(file).mtimeMs) return readFileSync(note, "utf8").trim();
+  const hash = new Bun.CryptoHasher("sha256");
+  for await (const chunk of Bun.file(file).stream()) hash.update(chunk);
+  const hex = hash.digest("hex");
+  writeFileSync(note, hex);
+  return hex;
+}
+const boardNames = () => (existsSync(BOARDS) ? readdirSync(BOARDS).filter((x) => x.endsWith(".soundboard")).map((x) => x.slice(0, -11).normalize("NFC")) : []);
+async function boards(req: Request, url: URL): Promise<Response> {
+  const sent = req.headers.get("x-timer-key");
+  if (sent !== KEY && (cueKey === null || sent !== cueKey)) return json(`{"error":"key"}`, 403);
+  if (url.pathname === "/api/boards") {
+    if (req.method !== "GET") return json(`{"error":"method"}`, 405);
+    const list = [];
+    for (const name of boardNames().sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }))) {
+      const s = statSync(boardFile(name));
+      list.push({ name, bytes: s.size, sha256: await boardSha(boardFile(name)), saved: Math.round(s.mtimeMs) });
+    }
+    return json(JSON.stringify({ boards: list, free: boardFree(), max: BOARD_MAX }));
+  }
+  if (req.method !== "GET" && req.method !== "PUT" && req.method !== "DELETE") return json(`{"error":"method"}`, 405);
+  let name: string;
+  try {
+    name = decodeURIComponent(url.pathname.slice("/api/boards/".length)).normalize("NFC");
+  } catch {
+    return json(`{"error":"name"}`, 400);
+  }
+  if (!BOARD_NAME.test(name)) return json(`{"error":"name"}`, 400);
+  const file = boardFile(name);
+  if (req.method === "GET") {
+    if (!existsSync(file)) return json(`{"error":"not found"}`, 404);
+    return new Response(Bun.file(file), {
+      headers: {
+        "content-type": "application/octet-stream",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}.soundboard`,
+        "x-board-sha256": await boardSha(file),
+        "cache-control": "no-store",
+      },
+    });
+  }
+  if (req.method === "DELETE") {
+    if (!existsSync(file)) return json(`{"error":"not found"}`, 404);
+    rmSync(file);
+    rmSync(file + ".sha", { force: true });
+    return json(`{"ok":true}`);
+  }
+  const given = req.headers.get("content-length");
+  if (given === null) return req.headers.has("transfer-encoding") ? json(`{"error":"length"}`, 411) : json(`{"error":"body"}`, 400);
+  const length = Number(given);
+  if (!Number.isInteger(length) || length <= 0) return json(`{"error":"body"}`, 400);
+  if (length > BOARD_MAX) return json(`{"error":"size"}`, 413);
+  const replaced = existsSync(file);
+  if (!replaced && boardNames().length >= BOARD_COUNT) return json(`{"error":"count"}`, 507);
+  if (boardFree() - length < BOARD_KEEP_FREE) return json(`{"error":"room"}`, 507);
+  // Into a file of its own first: a board is there whole or not at all.
+  const tmp = join(BOARDS, `up-${newKey(8)}.tmp`);
+  const sink = Bun.file(tmp).writer();
+  const hash = new Bun.CryptoHasher("sha256");
+  let got = 0;
+  try {
+    if (req.body) {
+      for await (const chunk of req.body) {
+        got += chunk.length;
+        if (got > length) break;
+        hash.update(chunk);
+        sink.write(chunk);
+      }
+    }
+  } catch {
+    got = -1;
+  }
+  await sink.end();
+  if (got !== length) {
+    rmSync(tmp, { force: true });
+    return json(`{"error":"short"}`, 400);
+  }
+  const sha256 = hash.digest("hex");
+  renameSync(tmp, file);
+  writeFileSync(file + ".sha", sha256);
+  return json(JSON.stringify({ name, bytes: length, sha256, saved: Math.round(statSync(file).mtimeMs), replaced }));
+}
+// An upload the shell did not live to finish.
+if (existsSync(BOARDS)) for (const x of readdirSync(BOARDS)) if (x.endsWith(".tmp")) rmSync(join(BOARDS, x), { force: true });
+
 const body = () => `{"v":${v},"now":${Date.now()},"clients":${openRemotes()},"state":${state}}`;
 const json = (text: string, status = 200) =>
   new Response(text, { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -71,8 +171,11 @@ Bun.serve({
   port,
   hostname: "127.0.0.1",
   idleTimeout: 60,
+  // A board with its audio is far over Bun's 128 MB default; the store has its own limit.
+  maxRequestBodySize: BOARD_MAX + 1024,
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === "/api/boards" || url.pathname.startsWith("/api/boards/")) return boards(req, url);
     if (url.pathname === "/api/state" && req.method === "GET") {
       const c = url.searchParams.get("c") ?? "";
       if (REMOTE_ID.test(c) && (remotes.has(c) || openRemotes() < 50)) {
