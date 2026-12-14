@@ -41,6 +41,10 @@ type Net = {
 let share: { pass: string; until: number } | null = null;
 let shareNote = "";
 let confirmEndShare = 0;
+// The soundboard key (cues only), shown on a tap. Never kept in storage on the phone.
+let cueKey: string | null = null;
+let cueNote = "";
+let confirmNewCueKey = 0;
 let homeReady = false;
 let net: Net | null = null;
 let netNote = "";
@@ -267,6 +271,7 @@ function setupView(s: State): string {
 
     ${shareView()}
     ${homeView()}
+    ${soundboardView(s)}
 
     <h2>Tablet touch control</h2>
     <button class="btn${s.localControl ? " btn--on" : ""}" data-do="local">${s.localControl ? "On: tap to switch off" : "Off: tap to switch on"}</button>
@@ -333,6 +338,43 @@ function shareView(): string {
     <button class="btn" data-do="copylink">Copy the link</button>
     ${shareNote ? `<p class="notice">${esc(shareNote)}</p>` : ""}
     <button class="btn btn--danger" data-do="endshare">${confirmEndShare > Date.now() ? "Tap again: phones with this link lose control" : "Stop this link"}</button>`;
+}
+
+/** Setup, Soundboard: the key another app needs to send cues (docs/api.md). */
+function soundboardView(s: State): string {
+  const last = s.cue ? `<p class="hint">Last cue from the soundboard: ${esc(s.cue.name)} at ${clockTime(s.cue.at + (Date.now() - sync.now()))}.</p>` : "";
+  const hint = `<p class="hint">The soundboard on the Mac can step the show: its playlists and jingles reset it, open it, start and end sets, and bring up the break and the end. It finds the tablet on the WiFi by itself and needs this key once. The key sends those cues and can do nothing else.</p>`;
+  if (!cueKey) {
+    return `<h2>Soundboard</h2>
+    <button class="btn" data-do="cuekey" ${paired() ? "" : "disabled"}>Show the soundboard key</button>
+    ${cueNote ? `<p class="notice">${esc(cueNote)}</p>` : ""}
+    ${hint}${last}`;
+  }
+  return `<h2>Soundboard</h2>
+    <input id="cuekeyfield" class="keyfield" readonly value="${esc(cueKey)}">
+    <button class="btn" data-do="copycuekey">Copy the key</button>
+    ${cueNote ? `<p class="notice">${esc(cueNote)}</p>` : ""}
+    ${hint}${last}
+    <button class="btn btn--danger" data-do="newcuekey">${confirmNewCueKey > Date.now() ? "Tap again: the soundboard needs the new key" : "Make a new key"}</button>
+    <button class="btn btn--gap" data-do="hidecuekey">Hide</button>`;
+}
+
+/** Ask the tablet for the soundboard key, or with `fresh` for a new one (the old one stops). */
+async function askCueKey(fresh = false) {
+  cueNote = "";
+  try {
+    const r = await fetch(`/api/cuekey${fresh ? "?new=1" : ""}`, { method: "POST", cache: "no-store", headers: { "x-timer-key": key }, signal: AbortSignal.timeout(8_000) });
+    if (r.status === 403) cueNote = "Only a phone paired by the tablet's own QR code can show this key, not one added by a link.";
+    else if (r.status === 404 || r.status === 405) cueNote = "The tablet's app is too old for this. It needs v1.8.0.";
+    else if (!r.ok) cueNote = "The tablet refused.";
+    else {
+      cueKey = ((await r.json()) as { key: string }).key;
+      if (fresh) cueNote = "New key made. The old one no longer works.";
+    }
+  } catch {
+    cueNote = "The tablet did not answer.";
+  }
+  rerender();
 }
 
 /** Ask the tablet for the pass, or with `end` withdraw it. */
@@ -496,6 +538,8 @@ root.addEventListener("click", (ev) => {
   switch (what) {
     case "tab":
       if (homeReady) homeAddress(false);
+      cueKey = null;
+      cueNote = "";
       tab = v as Tab;
       notice = "";
       return rerender();
@@ -583,6 +627,30 @@ root.addEventListener("click", (ev) => {
         ok = document.execCommand("copy");
       } catch {}
       shareNote = ok ? "Copied." : "Hold the link above to copy it.";
+      return rerender();
+    }
+    case "cuekey":
+      return void askCueKey();
+    case "hidecuekey":
+      cueKey = null;
+      cueNote = "";
+      return rerender();
+    case "newcuekey":
+      if (confirmNewCueKey > Date.now()) {
+        confirmNewCueKey = 0;
+        return void askCueKey(true);
+      }
+      confirmNewCueKey = Date.now() + 4000;
+      setTimeout(rerender, 4100);
+      return rerender();
+    case "copycuekey": {
+      const field = document.getElementById("cuekeyfield") as HTMLInputElement | null;
+      field?.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {}
+      cueNote = ok ? "Copied." : "Hold the key above to copy it.";
       return rerender();
     }
     case "net": {

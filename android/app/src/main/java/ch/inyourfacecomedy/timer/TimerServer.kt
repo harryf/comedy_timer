@@ -24,6 +24,11 @@ import java.security.SecureRandom
  *   POST /api/state?v=<v>        header X-Timer-Key; 409 when v is stale, 403 without the key
  *   POST /api/pass[?end=1]       header X-Timer-Key; {"pass":..,"until":..}: a second key for more phones, good for 12 hours.
  *                                It is made on the first ask and stays the same until it runs out or is ended.
+ *   POST /api/cue                header X-Timer-Key (the key, the pass or the soundboard key); body {"cue":"next","id":".."}.
+ *                                A moment from another app (docs/api.md). It is queued, the display page runs it,
+ *                                and its answer is handed back; 503 when no display took it in time.
+ *   GET  /api/cue?wait=1         the display page waits here for cues; POST /api/cue?done=<id> is its answer
+ *   POST /api/cuekey[?new=1]     the tablet's own key only; {"key":..}: the soundboard key, which may send cues and nothing else
  *   GET  /api/info               address and pairing key, for the tablet's own screen only
  *   GET  /api/net                network log (key, or the tablet itself)
  */
@@ -78,6 +83,9 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             uri == "/api/state" && session.method == Method.GET -> getState(session)
             uri == "/api/state" && session.method == Method.POST -> postState(session)
             uri == "/api/pass" && session.method == Method.POST -> pass(session)
+            uri == "/api/cuekey" && session.method == Method.POST -> cueKey(session)
+            uri == "/api/cue" && session.method == Method.GET -> waitingCues(session)
+            uri == "/api/cue" && session.method == Method.POST -> if (session.parameters["done"] != null) cueDone(session) else cue(session)
             uri == "/api/info" -> info(session)
             uri == "/api/net" -> net(session)
             uri == "/api/mirror" && session.method == Method.POST -> mirror(session)
@@ -164,6 +172,108 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
                 prefs.edit().putString("pass", pass).putLong("passUntil", passUntil).apply()
             }
             return json(Response.Status.OK, JSONObject().put("pass", pass).put("until", passUntil).toString())
+        }
+    }
+
+    // ---- cues from another app ------------------------------------------------
+    // A queue and nothing more: what a cue means is decided by the display page (src/cues.ts).
+
+    private class Cue(val id: String, val cue: String, val at: Long) {
+        var answer: String? = null
+    }
+
+    private val cueLock = Object()
+    /** Guarded by cueLock. */
+    private val cues = ArrayList<Cue>()
+    /** The soundboard key. Guarded by lock. */
+    private var cueKey: String? = prefs.getString("cueKey", null)
+
+    private fun forbidden() = json(Response.Status.FORBIDDEN, """{"error":"key"}""")
+
+    private fun cueKey(session: IHTTPSession): Response {
+        // Only the tablet's own key: a pass runs out after 12 hours and must not leave a lasting key behind.
+        val sent = session.headers["x-timer-key"]
+        if (sent == null || !same(sent, key)) return forbidden()
+        synchronized(lock) {
+            if (cueKey == null || session.parameters["new"] != null) {
+                cueKey = newKey(16)
+                prefs.edit().putString("cueKey", cueKey).apply()
+            }
+            return json(Response.Status.OK, JSONObject().put("key", cueKey).toString())
+        }
+    }
+
+    private fun mayCue(session: IHTTPSession): Boolean {
+        if (paired(session)) return true
+        val sent = session.headers["x-timer-key"] ?: return false
+        val k = synchronized(lock) { cueKey } ?: return false
+        return same(sent, k)
+    }
+
+    /**
+     * Call with cueLock held. A cue is handed out until it is answered or too old. It is not marked
+     * as taken: a poll whose connection died would take the cue with it.
+     */
+    private fun openCues(): List<Cue> {
+        val now = System.currentTimeMillis()
+        return cues.filter { it.answer == null && now - it.at < CUE_WAIT_MS }
+    }
+
+    private fun waitingCues(session: IHTTPSession): Response {
+        if (!paired(session)) return forbidden()
+        synchronized(cueLock) {
+            if (openCues().isEmpty()) cueLock.wait(LONG_POLL_MS)
+            val list = JSONArray()
+            for (c in openCues()) list.put(JSONObject().put("id", c.id).put("cue", c.cue))
+            return json(Response.Status.OK, JSONObject().put("cues", list).toString())
+        }
+    }
+
+    private fun cueDone(session: IHTTPSession): Response {
+        val body = jsonBody(session)
+        if (!paired(session)) return forbidden()
+        if (body == null) return json(Response.Status.BAD_REQUEST, """{"error":"body"}""")
+        val id = session.parameters["done"]?.firstOrNull()
+        synchronized(cueLock) {
+            val c = cues.firstOrNull { it.id == id }
+            if (c != null && c.answer == null) {
+                c.answer = body
+                cueLock.notifyAll()
+            }
+        }
+        return json(Response.Status.OK, """{"ok":true}""")
+    }
+
+    private fun cue(session: IHTTPSession): Response {
+        // The body is read before the key is checked, so a refused request leaves nothing unread on the connection.
+        val body = jsonBody(session)
+        if (!mayCue(session)) return forbidden()
+        if (body == null) return json(Response.Status.BAD_REQUEST, """{"error":"body"}""")
+        val ask = JSONObject(body)
+        val name = ask.opt("cue")
+        if (name !is String || name !in CUE_NAMES) return json(Response.Status.BAD_REQUEST, """{"error":"cue"}""")
+        val given = ask.opt("id")
+        if (given != null && (given !is String || !CUE_ID.matches(given))) return json(Response.Status.BAD_REQUEST, """{"error":"id"}""")
+        val id = given as String? ?: newKey(12)
+        synchronized(cueLock) {
+            val now = System.currentTimeMillis()
+            cues.removeAll { now - it.at >= CUE_KEEP_MS }
+            // The same id again is the same press sent twice: it gets the first one's answer.
+            var c = cues.firstOrNull { it.id == id }
+            if (c == null) {
+                c = Cue(id, name, now)
+                cues.add(c)
+                cueLock.notifyAll()
+            }
+            val until = now + CUE_WAIT_MS
+            while (c.answer == null) {
+                val left = until - System.currentTimeMillis()
+                if (left <= 0) break
+                cueLock.wait(left)
+            }
+            // No display page took it in time. It is not run later: a stale jingle must not step the show.
+            return c.answer?.let { json(Response.Status.OK, it) }
+                ?: json(Response.Status.SERVICE_UNAVAILABLE, JSONObject().put("id", id).put("ok", false).put("why", "display").toString())
         }
     }
 
@@ -314,6 +424,10 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
         private const val PASS_MS = 12 * 3600_000L
         private val REMOTE_ID = Regex("^[A-Za-z0-9]{1,16}$")
         private const val MAX_BODY = 1_000_000
+        private val CUE_NAMES = setOf("preshow", "open", "next", "break", "restart", "end", "undo")
+        private val CUE_ID = Regex("^[A-Za-z0-9_-]{1,40}$")
+        private const val CUE_WAIT_MS = 4_000L
+        private const val CUE_KEEP_MS = 60_000L
         private const val SITE_HOST = "inyourfacecomedy.ch"
         private const val MAX_MIRROR_ITEMS = 20
         private const val MAX_MIRROR_BYTES = 3_000_000L
@@ -333,10 +447,10 @@ class TimerServer(private val ctx: Context, private val port: Int) : NanoHTTPD(p
             "woff2" to "font/woff2",
         )
 
-        private fun newKey(): String {
+        private fun newKey(length: Int = 10): String {
             val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
             val random = SecureRandom()
-            return (1..10).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+            return (1..length).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
         }
 
         /** The tablet's address on the WiFi (or hotspot) it is on; empty when there is none. */

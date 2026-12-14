@@ -35,7 +35,13 @@ export type State = {
   localControl: boolean;
   /** The sets of the last 36 hours, oldest first. Only a start adds to it; no reset empties it. Read by other apps (docs/api.md). */
   log: Entry[];
+  /** The last cue from another app (the soundboard) that changed the show: its id is how a repeat is told. */
+  cue: { id: string; name: CueName; at: number } | null;
 };
+
+/** The moments of a show as the soundboard names them (docs/api.md). */
+export const CUES = ["preshow", "open", "next", "break", "restart", "end"] as const;
+export type CueName = (typeof CUES)[number];
 
 export type Action =
   | {
@@ -62,7 +68,9 @@ export type Action =
   | { type: "setShowName"; name: string; slug?: string }
   | { type: "setHost"; name: string; handle: string; slug?: string; photo?: string }
   | { type: "setLocalControl"; on: boolean }
-  | { type: "setDefaults"; defaults: Partial<Defaults>; apply?: boolean };
+  | { type: "setDefaults"; defaults: Partial<Defaults>; apply?: boolean }
+  /** A moment on the soundboard. What it does depends on where the show stands: cueStep(). */
+  | { type: "cue"; cue: CueName; id: string };
 
 export const DEFAULTS: Defaults = { spot: 5, headliner: 15, host: 10, basic: 5, warnSec: 60 };
 
@@ -81,6 +89,7 @@ export function initialState(): State {
     seenAtBreak: [],
     localControl: false,
     log: [],
+    cue: null,
   };
 }
 
@@ -96,6 +105,7 @@ export function normalize(raw: unknown): State {
   if (!Array.isArray(s.seenAtBreak)) s.seenAtBreak = [];
   if (!Array.isArray(s.log)) s.log = [];
   s.localControl = s.localControl === true;
+  if (!s.cue || typeof s.cue !== "object") s.cue = null;
   return s;
 }
 
@@ -183,7 +193,73 @@ export function stepAction(s: State): Action | null {
   }
 }
 
-const STEPS: ReadonlySet<Action["type"]> = new Set(["start", "endSet", "restart", "screen", "adjust"]);
+const STEPS: ReadonlySet<Action["type"]> = new Set(["start", "endSet", "restart", "screen", "adjust", "cue"]);
+
+// ---- Cues from another app ---------------------------------------------------
+
+/** A second press of the toggle this soon after the first is the same press (a key that bounced, a jingle hit twice). */
+export const CUE_AGAIN_MS = 2_000;
+
+/** What a cue did, for the answer to the app that sent it. */
+export type CueDid = "reset" | "start" | "end" | "host" | "break" | "finish";
+/**
+ * Why a cue did nothing: `repeat` this id was already applied, `soon` a second toggle right after
+ * the first, `already` the show is where the cue would put it, `begun` the show has started,
+ * `running` a set is on the clock, `nothing` no act is left, `lineup` there is no lineup.
+ */
+export type CueWhy = "repeat" | "soon" | "already" | "begun" | "running" | "nothing" | "lineup";
+export type CueStep = { action: Action; did: CueDid } | { why: CueWhy };
+
+/**
+ * What a cue means right now. The cues are moments of the night, not buttons:
+ *  - preshow: the pre-show music starts. The show goes back to the top (same lineup, nobody has been on).
+ *  - open: the show opens. The host's opening spot starts.
+ *  - next: the toggle. It starts the next row, or ends the set that is running (as the big button does).
+ *  - break: the interval music starts. The break cards.
+ *  - restart: the host comes back after the break. Their second spot starts.
+ *  - end: the closing music starts. The thank you card.
+ * Without a host spot in the lineup, open and restart bring up the host card; with no host at all
+ * (double bill) they start the act who opens.
+ */
+export function cueStep(s: State, cue: CueName, now: number, id?: string): CueStep {
+  if (id && s.cue?.id === id) return { why: "repeat" };
+  const next = s.slots.find((x) => x.id === s.nextId);
+  const untouched = !s.onStage && !s.timer && !s.slots.some((x) => x.done);
+  const hostOn = (): CueStep => {
+    if (!s.slots.length) return { why: "lineup" };
+    if (next?.role === "host") return { action: { type: "start", id: next.id }, did: "start" };
+    if (s.hosts.length) return s.screen === "link" ? { why: "already" } : { action: { type: "screen", screen: "link" }, did: "host" };
+    return next ? { action: { type: "start", id: next.id }, did: "start" } : { why: "nothing" };
+  };
+  switch (cue) {
+    case "preshow":
+      if (untouched && s.screen === (s.slots.length ? "start" : "idle")) return { why: "already" };
+      return { action: { type: "resetShow" }, did: "reset" };
+    case "open":
+      return untouched ? hostOn() : { why: "begun" };
+    case "restart":
+      return s.screen === "set" ? { why: "running" } : hostOn();
+    case "next": {
+      if (s.cue?.name === "next" && now - s.cue.at < CUE_AGAIN_MS) return { why: "soon" };
+      switch (bigStep(s)) {
+        case "end":
+          return { action: { type: "endSet" }, did: "end" };
+        case "start":
+        case "break":
+          // The jingle says an act walks on, whatever screen a button left up.
+          return { action: { type: "start" }, did: "start" };
+        case "plain":
+          return { action: { type: "start", id: null }, did: "start" };
+        default:
+          return { why: "nothing" };
+      }
+    }
+    case "break":
+      return s.screen === "break" ? { why: "already" } : { action: { type: "screen", screen: "break" }, did: "break" };
+    case "end":
+      return s.screen === "end" ? { why: "already" } : { action: { type: "screen", screen: "end" }, did: "finish" };
+  }
+}
 
 /**
  * Two phones tapped at the same moment and the other one was first. Does this tap, made on the
@@ -405,6 +481,13 @@ export function reduce(prev: State, a: Action, now: number): State {
       const name = a.name.trim();
       s.hosts = name ? [{ name, handle: cleanHandle(a.handle), ...(a.slug ? { slug: a.slug } : {}), ...(a.photo ? { photo: a.photo } : {}) }] : [];
       return s;
+    }
+    case "cue": {
+      const step = cueStep(prev, a.cue, now, a.id);
+      if (!("action" in step)) return s;
+      const out = reduce(prev, step.action, now);
+      out.cue = { id: a.id, name: a.cue, at: now };
+      return out;
     }
     case "setLocalControl": {
       s.localControl = a.on;

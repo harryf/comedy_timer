@@ -16,6 +16,7 @@
 //   bun run remote touch on|off      touch control on the tablet
 //   bun run remote reset             start the show over: every act still to come, pre-show screen
 //   bun run remote undo              put back the state from before this tool's last change
+//   bun run remote cue <name>        send a cue as the soundboard does: preshow, open, next, break, restart, end, undo
 //
 // Add --usb to any command to go over the cable (adb forward, port 18080) instead of WiFi.
 // The address and key live in .timer-remote.json (mode 600, gitignored). The key is never printed.
@@ -130,7 +131,7 @@ async function write(url: string, cfg: Config, next: (s: State, now: number) => 
 const verb = args[0];
 
 if (!verb || verb === "help" || verb === "--help") {
-  console.log(readFileSync(import.meta.path, "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 20).map((l) => l.slice(3)).join("\n"));
+  console.log(readFileSync(import.meta.path, "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 21).map((l) => l.slice(3)).join("\n"));
   process.exit(0);
 }
 
@@ -172,6 +173,21 @@ if (verb === "status") {
   const { state, tabletNow, env } = await fetchState(url);
   console.log(asJson ? JSON.stringify({ v: env.v, now: tabletNow(), state }, null, 2) : summary(state, tabletNow()));
   process.exit(0);
+}
+
+if (verb === "cue") {
+  // The same call the soundboard makes (docs/api.md), with this Mac's key. The tablet's screen runs it.
+  const res = await fetch(`${url}/api/cue`, {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8", "x-timer-key": cfg.key },
+    body: JSON.stringify({ cue: args[1] ?? "", id: `mac-${Date.now().toString(36)}` }),
+    signal: AbortSignal.timeout(8_000),
+  }).catch(() => fail(`Cannot reach the tablet at ${url}.`));
+  if (res.status === 400) fail("Cue must be one of: preshow, open, next, break, restart, end, undo.");
+  if (res.status === 403) fail("The tablet refused the key. Pair again with the cable in: bun run remote pair");
+  if (res.status === 404 || res.status === 405) fail("The tablet's app is too old for cues. It needs v1.8.0.");
+  console.log(`${res.status} ${await res.text()}`);
+  process.exit(res.ok ? 0 : 1);
 }
 
 if (verb === "undo") {

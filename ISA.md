@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 91/98
-iteration: 5
+progress: 102/109
+iteration: 6
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-12T14:06:00+01:00
+updated: 2026-12-14T11:00:00+01:00
 ---
 
 ## Problem
@@ -47,6 +47,8 @@ Third goal, 2026-11-30, Harry's handoff: "Finish the set times feature in the St
 Fourth goal, 2026-12-12, Harry: "there may be a bug when multiple phones are connected to the app, that state is not correctly passed to each client - this has manifested in one person when they use the app, tapping the button flickers but does not do anything. The state needs to be consistent across all clients using the webapp. It might be useful to also include a display for how many clients are connected right now."
 
 Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or otherwise is needed and that the client control app has the ability to share a link [...] that contains a code that allows other clients to connect (then I can share that link via WhatsApp)", and "the app that lives at ~/Code/personal/crowd_camera should be able to read the current state of the show from the timer app, to find out which comedian is performing while it takes pictures [...] possibly even by discovery on the WIFI [...] the API should allow reading the state only", with "the most important part is keeping it fast and simple to use". Later the same day: "let's cancel the approach with ngrok", "forget about internet access", and "each client app should have the same functionality - the idea of a 'guest' is simply a 2nd more device connecting".
+
+Sixth goal, 2026-12-14, Harry: "events on the soundboard should trigger the comedy_timer to change state. For this we need an API that can change the state of the comedy timer. [...] When the pre-show playlist is played from the soundboard, it resets the show and puts it in the initial state before the show starts. Then we need an API starting the show (a jingle is played) which would start the first Host segment. Then whenever the \"Next Comedian\" jingle is played it either starts the next comedians set or ends it (it acts as a toggle). There's also a playlist for the break in the show and a playlist for the end of the show (so we could have API calls for these too) and a jingle for the host when they come back up after the break. Also there's an 'ESC' on the soundboard which stops the current sound - this could have the same effect as \"Undo\" in the comedy timer (goes back by one state). We might need to have an API key for this because if someone finds these API methods they could mess with the show - have think about that. The soundboard app would find the timer via discovery on the local WIFI."
 
 ## Claims
 
@@ -132,13 +134,24 @@ Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or othe
 - [x] C78: A paired phone gets a pass from the tablet that writes like the key, stays the same for the night, stops after 12 hours and can be withdrawn. Probe: `test/pass.test.ts` against the dev shell.
 - [x] C79: Setup, "Add a phone" shows the pass as QR code, WhatsApp link and copy field; a page opened from it runs the show; after "Stop this link" that page says it is not paired. Probe: real Chrome, two origins against the dev shell.
 - [x] C80: v1.7.0 is on the tablet, the saved state survives (an old state reads with an empty log), and the tablet's own server follows the pass rules. Probe: dumpsys, state before and after, the pass calls over the USB forward with the key never printed.
-- [ ] C81: The tablet can be found on the WiFi as `_stagetimer._tcp` (after: C80). Probe: `dns-sd -B _stagetimer._tcp` on the Mac, same WiFi.
+- [x] C81: The tablet can be found on the WiFi as `_stagetimer._tcp` (after: C80). Probe: `dns-sd -B _stagetimer._tcp` on the Mac, same WiFi.
 - [ ] C82: Harry adds a second real phone from his own phone, by QR code and by WhatsApp (after: C80). Probe: his word.
 - [x] C83: The phone page carries the iPhone home screen tags (web app capable, title, black status bar) and a 180 px icon, and no manifest. Probe: real Chrome reads the tags; `/touch-icon.png` answers 200 image/png.
 - [x] C84: Setup, "On this phone's home screen" puts the key in the address only while its three steps show; Done or leaving Setup takes it out again; a page opened from that address with empty storage is paired. Probe: real Chrome against the dev shell.
 - [x] C85: On Harry's iPhone the icon opens Stage Timer with no browser bar, paired, with the logo as icon. Probe: his word.
 - [x] C86: The Setup button names the icon after the day ("ST 12.12" on 12 December). Probe: `test/key.test.ts`; real Chrome reads the title tag after the tap.
 - [ ] C87: The iPhone offers "ST" plus the day as the icon's name. Probe: Harry's word.
+- [x] C88: Each cue (preshow, open, next, break, restart, end; the soundboard's moment names) makes the right step from every place in a show: two halves with a host, straight through, double bill, no lineup. Probe: `test/cue.test.ts`.
+- [x] C89: `next` runs a whole night as a toggle (start, end, start), a second `next` inside 2 s does nothing, and a cue id sent twice is applied once. Probe: `test/cue.test.ts`.
+- [x] C90: `undo` puts back the show from before the last cue, only while nothing else changed it and within 30 s. Probe: `test/cue.test.ts` (runner against the fake tablet).
+- [x] C91: `POST /api/cue` answers with what happened; 403 without a key; the owner key, the pass and the soundboard key may send cues; 503 when no display runs. Probe: `test/cueapi.test.ts` against the dev shell.
+- [x] C92: A cue sent with curl changes the tablet screen and every open phone page (after: C91). Probe: real Chrome against the dev shell, display and host page open.
+- [x] C93: Setup, "Soundboard" shows the soundboard key to a phone with the tablet's own key, and "New key" stops the old one. Probe: real Chrome; `test/cueapi.test.ts`.
+- [ ] C94: The Kotlin server answers the cue calls as the dev shell does, on the tablet (after: C91). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
+- [x] C95: `docs/api.md` gives the soundboard everything it needs: finding the tablet, the key, each cue, every answer. Probe: Read.
+- [x] A11: Anti: no cue rule lives in Kotlin: the shell queues a cue and hands the answer back, the display page decides. Probe: Read of the Kotlin diff.
+- [x] A12: Anti: the soundboard key can send cues and nothing else: no state write, no pass, no key, no content write. Probe: `test/cueapi.test.ts`.
+- [x] A13: Anti: one press never steps the show twice (same id, double press, a phone tapping at the same moment). Probe: `test/cue.test.ts`.
 - [x] A10: Anti: the owner key never leaves through "Add a phone" (the link carries the pass only), and the tablet is not reachable from the internet. Probe: link shape read in Chrome; no tunnel code in the repo.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
@@ -156,6 +169,7 @@ Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or othe
 - Whether this Tab A11+ can open its own hotspot: it is the WiFi only SM-X230, yet dumpsys wifi shows a saved access point name, so it may. Untested.
 - System bars: one capture 3 s after switching back from Settings showed the status bar and taskbar over the app; the first launch showed none. Recheck once the tablet is left alone; if they stay, re-hide on inset changes.
 - Mounting, power and brightness in the real room.
+- The soundboard side of the cues (find the tablet by Bonjour, keep the key in the Keychain, send a cue per moment, what ESC does) is not built; `docs/api.md` is its contract.
 
 ## Test Strategy
 
@@ -211,6 +225,10 @@ Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or othe
 - 2026-12-12: A further phone gets a pass, not the owner key, so a link in a WhatsApp chat stops working after 12 hours. One pass at a time, the same for everyone that night: asking again never cuts off a phone already in. A phone with the pass can do everything, on Harry's word.
 - 2026-12-12: The pass check lives in Kotlin (it is the store's lock, not show logic); the dev shell carries the same rules and the test. No second look was run on this auth change: the Kotlin side is probed on the tablet at deploy (C80) instead.
 - 2026-12-12: Comedy Cam reads `/api/state` as it is, with a log in the state, not a new endpoint: no Kotlin, and the camera can catch up after the show if the WiFi dropped.
+- 2026-12-14: Cues are moments named as the Soundboard names them, not raw actions, so the Soundboard needs no reducer and no lineup knowledge. The display page runs them (it is always open on the tablet), so Kotlin stays a queue (A9, A11). Rejected: the reducer in Swift (two rule sets), JavaScriptCore in the Soundboard (more parts on the Mac).
+- 2026-12-14: A third key for the Soundboard with cue rights only, instead of handing it the owner key. No signing of requests: the owner key already travels in a header on the same WiFi, so a signed cue would not raise the floor. No second look was run on this auth change: the rules are held by `test/cueapi.test.ts` and the Kotlin side is probed on the tablet at deploy (C94).
+- 2026-12-14: ESC as undo is left to the Soundboard. The timer offers `undo` with two guards (30 s, nothing changed since). Open for Harry: ESC also cuts a jingle that is simply too long, and that must not take the comedian's clock away; proposal: ESC sends undo only inside the first 3 s of a jingle that sent a cue.
+- 2026-12-14: `preshow` always resets (his word). A wrong key at the break would wipe the first half's marks; `undo` and the phones are the way back. A guard was considered and dropped: a rehearsal before doors looks the same as a running show.
 
 ## Verification
 
@@ -295,3 +313,5 @@ Fifth goal, 2026-12-12, Harry: "when connecting via the QR code no login or othe
 - v1.7.3 on the tablet 2026-12-12 15:18 (pushed d67d25a, state v 981 before and after). C85, 15:19, Harry on his iPhone: "It works now, opens paired with no browser bar." His word. Which of the two changes cured it (query or cookie) is not known.
 - 2026-12-12 15:19 Harry: a new icon is needed per show (address), so "put the date in the app name e.g. 'ST 12.12'". v1.7.4 (not on the tablet): the Setup button sets the page's home screen title to `iconName()`. `bun test`: 103 pass, 0 fail; type check exit 0. Real Chrome against the dev shell: title tag "Stage Timer" before the tap, "ST 12.12" after; hints read; no console errors. Guess, unchecked: the iPhone reads the title tag at the moment of Add to Home Screen, not at page load.
 - v1.7.4 on the tablet 2026-12-12 15:26 (pushed 9286294, state v 990 before and after). 15:27 Harry's iPhone screenshot of the Add to Home Screen box (read): name offered "Stage Timer", address `http://192.168.8.168:8080/` with no `?k=`, reached from the Camera (QR scan). So he adds the page straight after the scan, without the Setup button, and C87 failed for that path. v1.7.5 (not on the tablet): the name is set as the page loads. `bun test`: 103 pass; type check exit 0; real Chrome against the dev shell: title tag reads "ST 12.12" right after load, page paired, no console errors. Still a guess: that the iPhone reads the tag as changed by script.
+- v1.8.0 cues, 2026-12-14 (not on the tablet, not pushed). `bun test`: 122 pass, 0 fail (test/cue.test.ts 13: C88, C89, A13; test/cueapi.test.ts 6: C90, C91, C93, A12); strict type check exit 0; `bun run apk` builds with the Kotlin queue (A11: the Kotlin diff holds a queue, a key and three handlers, no show rule). The tests found one fault before any browser run: a cue marked as taken by a poll that had died was lost; cues are now handed out until answered. C92 in real Chrome against the dev shell, display and phone page open, cues sent with curl: no key 403; open put Harry Fücks on (answer in 12 ms), next Ann; the phone page read "ON THE TABLET ANN, END SET" and the display "ANN @ann 0:03, 5 MIN" (screens read); then with the soundboard key a whole night: undo, soon, end to the host card, Bob, end to the break by itself, break "already", restart, Cy, end, undo back to Cy, end, preshow reset, preshow "already"; undo after 32 s answered "late"; a state write with the soundboard key got 403. C93 in Chrome: Setup, Soundboard showed a 16 character key, "Make a new key" (two taps) changed it and said so; the last cue line read "next at 10:55:21". No console errors on the display. Not seen: 390 px width, the section inside the tablet's drawer, the Kotlin side running (C94).
+- C81, 2026-12-14 10:56: `dns-sd -B _stagetimer._tcp` on the Mac listed "Stage Timer" (tablet on v1.7.5, same WiFi).

@@ -40,6 +40,24 @@ function paired(req: Request): boolean {
   return sent === KEY || (pass !== null && sent === pass && Date.now() < passUntil);
 }
 
+const newKey = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+
+// Cues from another app (the soundboard): queued here, run by the display page, answered to the sender.
+// The soundboard key may send cues and nothing else.
+const CUE_NAMES = new Set(["preshow", "open", "next", "break", "restart", "end", "undo"]);
+const CUE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const CUE_WAIT_MS = Number(process.env.TIMER_CUE_MS ?? 4_000);
+const CUE_KEEP_MS = 60_000;
+type Cue = { id: string; cue: string; at: number; answer: string | null; wake: (() => void)[] };
+let cues: Cue[] = [];
+let cueWaiters: (() => void)[] = [];
+let cueKey: string | null = null;
+const mayCue = (req: Request) => paired(req) || (cueKey !== null && req.headers.get("x-timer-key") === cueKey);
+// A cue is handed out until it is answered or too old. It is not marked as taken: a poll whose
+// connection died would take the cue with it. The display page skips nothing twice by itself, and
+// the state remembers the id of the last cue applied.
+const open = (c: Cue) => c.answer === null && Date.now() - c.at < CUE_WAIT_MS;
+
 const body = () => `{"v":${v},"now":${Date.now()},"clients":${openRemotes()},"state":${state}}`;
 const json = (text: string, status = 200) =>
   new Response(text, { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -82,10 +100,65 @@ Bun.serve({
         return json(`{"pass":null,"until":0}`);
       }
       if (pass === null || Date.now() >= passUntil) {
-        pass = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+        pass = newKey(10);
         passUntil = Date.now() + PASS_MS;
       }
       return json(JSON.stringify({ pass, until: passUntil }));
+    }
+    if (url.pathname === "/api/cuekey" && req.method === "POST") {
+      // Only the tablet's own key: a pass runs out after 12 hours and must not leave a lasting key behind.
+      if (req.headers.get("x-timer-key") !== KEY) return json(`{"error":"key"}`, 403);
+      if (cueKey === null || url.searchParams.has("new")) cueKey = newKey(16);
+      return json(JSON.stringify({ key: cueKey }));
+    }
+    if (url.pathname === "/api/cue" && req.method === "GET") {
+      if (!paired(req)) return json(`{"error":"key"}`, 403);
+      if (!cues.some(open)) {
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 8_000);
+          cueWaiters.push(() => (clearTimeout(t), resolve()));
+        });
+      }
+      const ready = cues.filter(open);
+      return json(JSON.stringify({ cues: ready.map((c) => ({ id: c.id, cue: c.cue })) }));
+    }
+    if (url.pathname === "/api/cue" && req.method === "POST" && url.searchParams.has("done")) {
+      if (!paired(req)) return json(`{"error":"key"}`, 403);
+      const c = cues.find((x) => x.id === url.searchParams.get("done"));
+      const answer = JSON.stringify(JSON.parse(await req.text()));
+      if (c && c.answer === null) {
+        c.answer = answer;
+        for (const w of c.wake.splice(0)) w();
+      }
+      return json(`{"ok":true}`);
+    }
+    if (url.pathname === "/api/cue" && req.method === "POST") {
+      if (!mayCue(req)) return json(`{"error":"key"}`, 403);
+      let ask: { cue?: unknown; id?: unknown };
+      try {
+        ask = JSON.parse(await req.text());
+      } catch {
+        return json(`{"error":"body"}`, 400);
+      }
+      if (typeof ask.cue !== "string" || !CUE_NAMES.has(ask.cue)) return json(`{"error":"cue"}`, 400);
+      if (ask.id !== undefined && (typeof ask.id !== "string" || !CUE_ID.test(ask.id))) return json(`{"error":"id"}`, 400);
+      cues = cues.filter((c) => Date.now() - c.at < CUE_KEEP_MS);
+      const id = (ask.id as string | undefined) ?? newKey(12);
+      // The same id again is the same press sent twice: it gets the first one's answer.
+      let c = cues.find((x) => x.id === id);
+      if (!c) {
+        c = { id, cue: ask.cue, at: Date.now(), answer: null, wake: [] };
+        cues.push(c);
+        for (const w of cueWaiters.splice(0)) w();
+      }
+      if (c.answer === null) {
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, CUE_WAIT_MS);
+          c.wake.push(() => (clearTimeout(t), resolve()));
+        });
+      }
+      // No display page took it in time. It is not run later: a stale jingle must not step the show.
+      return c.answer !== null ? json(c.answer) : json(JSON.stringify({ id, ok: false, why: "display" }), 503);
     }
     if (url.pathname === "/api/mirror" && req.method === "POST") {
       if (!paired(req)) return json(`{"error":"key"}`, 403);

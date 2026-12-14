@@ -7,6 +7,7 @@ import { bigStep, clock, mmss, stepAction, minutesLabel, type Action, type Perso
 import type { Pack, PackEvent, PackShow } from "./core/lineup";
 import { HOLD_MS, SLIDE_MS, slidesFor, type Slide } from "./core/slides";
 import { Sync } from "./sync";
+import { serveCues } from "./cues";
 import { at, avatar, esc, FOLLOW_QR, igUrl, qrSvg, SITE_HANDLE, SITE_LABEL, SITE_QR, tracked, versionLine, type Version } from "./ui";
 import { refreshContent } from "./refresh";
 
@@ -553,6 +554,8 @@ window.addEventListener("resize", () => {
   measureFont();
   setInterval(frame, 100);
   void sync.run();
+  // Cues from the soundboard are run here, on the tablet's own screen: it is always open.
+  void serveCues(sync, () => info?.key ?? null);
   // Content refresh never blocks the clock: it runs after the screen is up, then every six hours.
   setTimeout(refresh, 5000);
   setInterval(refresh, 6 * 3600_000);
