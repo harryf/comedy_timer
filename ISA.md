@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 111/118
+progress: 112/118
 iteration: 8
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T12:00:00+01:00
+updated: 2026-12-14T12:02:00+01:00
 ---
 
 ## Problem
@@ -163,7 +163,7 @@ Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paire
 - [x] A14: Anti: under 1100 px (a phone, and the tablet's drawer at 480 px) the page is as it was in v1.8.0. Probe: 390 px frame before and after, compared.
 - [x] A15: Anti: the desktop layout adds no rule to the show: it sends the same actions as the phone page. Probe: `git diff --stat` shows no file under `src/core`.
 - [x] C99: `POST /api/desk` with the soundboard key returns a desk pass that pairs the control page: it may write the state, each ask gives another 12 hours, a stopped phone link leaves it, a new soundboard key ends it, a phone's pass cannot ask for it. Probe: `test/cueapi.test.ts` against the dev shell.
-- [ ] C100: The Kotlin server answers `/api/desk` as the dev shell does, on the tablet (after: C99). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
+- [x] C100: The Kotlin server answers `/api/desk` as the dev shell does, on the tablet (after: C99). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
 - [x] C101: `docs/api.md` tells the Soundboard how to open the controls paired. Probe: Read.
 - [x] A16: Anti: the desk pass reads no lasting key (not the soundboard key, not the tablet's own) and cannot renew itself. Probe: `test/cueapi.test.ts`.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
@@ -334,3 +334,4 @@ Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paire
 - v1.9.0 desk layout, 2026-12-14 (local, not on the tablet, not pushed). Real Chrome against the dev shell, 13 and 14 row lineup. C96: 1280 by 800 frame, two columns, last of 14 rows ends at 772 px, no sideways scroll (also at 1110; at 1090 the phone layout). C97: mouse clicks on a row's plus, later, star and Remove, then `GET /api/state` showed 8 min, the new order, headliner and 12 rows; Undo put the row back. C98: Edit and Add open in the middle, the name field takes the typing, Return adds, Esc closes; Setup in three even columns. A14: positions of every heading, button, field and row at 390 and 480 px, Live, Setup and sheet, equal before and after. A15: `git diff --stat -- src/core` empty. `bun test` 122 pass; type check exit 0; no console errors. Not seen: Safari, and a real laptop window on the tablet's address.
 - v1.9.0 on the tablet, 2026-12-14 11:17, on Harry's "deploy and push" (no show on: start screen, no clock): versionName 1.8.0 before, 1.9.0 after (www bab8c2a). State v 995 before and after, 14 rows, log 8. The host page served by the tablet over the USB forward, read in real Chrome: desk layout with his 14 row lineup, all rows on one screen, nothing clicked. Tablet screencap read: Comedy Brew pre-show slide. Multicast lock held. Not seen: Safari, and a laptop on the tablet's WiFi address.
 - v1.10.0 desk pass, 2026-12-14 (local, not on the tablet, not pushed). `bun test`: 123 pass, 0 fail (new test in test/cueapi.test.ts: C99, A16); type check exit 0; `bun run apk` builds. C101: docs/api.md "Opening the controls" written this run. C100 open until a deploy. The Soundboard side (ask, then open the browser) is not built.
+- v1.10.0 on the tablet, 2026-12-14 11:58, on Harry's "deploy" (he was trying the show by hand: break screen, 8 of 14 done, no clock): versionName 1.9.0 before, 1.10.0 after (www 679038f). State v 1017 before, 1018 after my one probe write of the same state. C100 over the USB forward, keys never printed: no key 403, wrong key 403; with the soundboard key a 10 character pass that is neither other key, 12.0 hours, the same on a second ask with a later end; state write with it 200, with the soundboard key 403; cuekey and desk with the desk pass 403. Tablet screencap read: end of half slide, whole and sharp. Multicast lock held. Found, not fixed: a refused state write leaves its body unread, and the next call on the same connection got 400 (seen once in the probe; 403 three times on fresh connections).
