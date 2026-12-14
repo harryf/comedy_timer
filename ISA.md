@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 119/126
+progress: 120/126
 iteration: 9
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T12:45:00+01:00
+updated: 2026-12-14T12:50:00+01:00
 ---
 
 ## Problem
@@ -171,7 +171,7 @@ Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard s
 - [x] C103: A show that starts in the middle goes on from there: the first start on an untouched show marks the rows above done, so that half ends in the break. Probe: `test/place.test.ts`; click a row and START in real Chrome, state read back.
 - [x] C104: The `restart` cue on an untouched show starts the second half (after: C103). Probe: `test/place.test.ts`.
 - [x] C105: The Add sheet has "Place in the lineup": automatic (named), first, or after any row; the act lands there, in that row's half. Probe: `test/place.test.ts`; real Chrome at 1280 px, state read back; the sheet read at 390 and 480 px.
-- [ ] C106: v1.11.0 runs on the tablet with the saved state intact (after: C102). Probe: after a deploy, versionName and the state over USB.
+- [x] C106: v1.11.0 runs on the tablet with the saved state intact (after: C102). Probe: after a deploy, versionName and the state over USB.
 - [x] A17: Anti: in a running show a jump stays a change of order: the act passed over stays open, the button offers BREAK (rule of v1.5.1 kept). Probe: `test/place.test.ts`, `test/shows.test.ts`.
 - [x] A18: Anti: the end screen marks no row done, so a wrong End key cannot close the show for the soundboard. Probe: `git diff` of the "screen" case; `test/cue.test.ts` unchanged and green.
 - [x] A16: Anti: the desk pass reads no lasting key (not the soundboard key, not the tablet's own) and cannot renew itself. Probe: `test/cueapi.test.ts`.
@@ -346,3 +346,4 @@ Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard s
 - v1.10.0 desk pass, 2026-12-14 (local, not on the tablet, not pushed). `bun test`: 123 pass, 0 fail (new test in test/cueapi.test.ts: C99, A16); type check exit 0; `bun run apk` builds. C101: docs/api.md "Opening the controls" written this run. C100 open until a deploy. The Soundboard side (ask, then open the browser) is not built.
 - v1.10.0 on the tablet, 2026-12-14 11:58, on Harry's "deploy" (he was trying the show by hand: break screen, 8 of 14 done, no clock): versionName 1.9.0 before, 1.10.0 after (www 679038f). State v 1017 before, 1018 after my one probe write of the same state. C100 over the USB forward, keys never printed: no key 403, wrong key 403; with the soundboard key a 10 character pass that is neither other key, 12.0 hours, the same on a second ask with a later end; state write with it 200, with the soundboard key 403; cuekey and desk with the desk pass 403. Tablet screencap read: end of half slide, whole and sharp. Multicast lock held. Found, not fixed: a refused state write leaves its body unread, and the next call on the same connection got 400 (seen once in the probe; 403 three times on fresh connections).
 - v1.11.0 show position and Add place, 2026-12-14 12:45 (local, not on the tablet, not pushed). Reproduced first: test/place.test.ts written before the change, 12 of 19 failing. After: `bun test` 142 pass, 0 fail; type check exit 0. Two old tests in test/shows.test.ts: one kept as is (no-show rule), one reordered (it began the show in the second half, which now closes the first). Dev shell, display and desk page in real Chrome: cues open, next, next, next, preshow, break by curl, state read back: break screen, 6 first half rows done, next Host second half (C102). After a preshow cue, a click on row 4 and START: rows 1 to 3 done, row 5 next (C103). Add dialog: 15 options, "After Jack Roberts" chosen, Zed Test landed behind him in half 2 (C105); sheet read at 390 and 480 px, no sideways scroll; no console errors. C106 open until a deploy.
+- v1.11.0 on the tablet, 2026-12-14 12:47, on his "deploy and push": versionName 1.10.0 before, 1.11.0 after (www d1907ca). State v 1045 before and after (Comedy Brew, end screen, 4 of 14 done, no clock); I sent no cue and no write. The tablet serves the new host.js (place field) and display.js. Screencap read: thank you slide, whole and sharp. Multicast lock held. The new rules themselves were not run on the tablet (they live in the pages, proven on the dev shell).
