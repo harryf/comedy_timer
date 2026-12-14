@@ -41,7 +41,7 @@ With no lineup loaded the Live tab is a plain timer: pick the minutes, START, ST
 
 With the cable in once: `bun run remote pair`. It saves the address and key of the tablet in `.timer-remote.json` (private, not committed). Then, on the same WiFi as the tablet, no cable needed:
 
-- `bun run remote open [brave|chrome|safari|firefox]`: the phone controls in a browser on this Mac, already paired. Each browser keeps its own pairing: a page that says "not paired" was opened in another browser, so run open again naming that browser.
+- `bun run remote open [brave|chrome|safari|firefox]`: the phone controls in a browser on this Mac, already paired. Each browser keeps its own pairing: a page that says "not paired" was opened in another browser, so run open again naming that browser. In a window 1100 px wide or more the page lays out for a laptop: the big button and the screen buttons on the left, the lineup on the right, and every row has its own minutes, earlier, later, headliner, edit and remove.
 - `bun run remote status`, `start [act]`, `end`, `add 30`, `add -1:00`, `next <act>`, `minutes <act> <n>`, `screen break`, `lineup <link>`, `undo`. An act is a name, @handle, position or id.
 - New venue, new address: `bun run remote ip` (cable in) or `bun run remote ip <address>`.
 - WiFi gone but cable in: add `--usb` to any command.

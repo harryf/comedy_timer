@@ -100,3 +100,48 @@ textarea { resize: vertical; }
 .sheet__card { width: min(560px, 100%); max-height: 94vh; overflow: auto; background: var(--surface-dark-2); border-radius: 22px 22px 0 0; padding: 6px 16px 22px; }
 .sheet__card h2 { font-family: var(--font-display); font-weight: 400; font-size: 28px; letter-spacing: 0.01em; color: var(--brand-cream); margin: 16px 0 8px; }
 .btn--gap { margin-top: 10px; }
+
+/* ---- desk layout: a laptop window (same width as `desk` in host.ts) ------------
+   Controls left, lineup right, every row's controls in the row. Phones and the
+   tablet's drawer (480 px) never get here. */
+@media (min-width: 1100px) {
+  :root { --side: clamp(320px, 30vw, 400px); }
+  #root { max-width: 1360px; padding: 0 24px 96px; }
+  .top { padding: 12px 0; }
+  .btn:hover:not([disabled]), .mini:hover:not([disabled]), .tab:hover, .chip:hover, .slot__main:hover, .big:hover:not([disabled]) { filter: brightness(1.12); }
+
+  .desk { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .desk__side { position: sticky; top: 68px; }
+  .desk__side .pin { position: static; padding-bottom: 0; }
+  .desk__side .big { min-height: 168px; }
+  .desk__side .big b { font-size: 68px; }
+  .desk__side .btn--screen { white-space: nowrap; padding: 8px 4px; }
+  .desk__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 6px 0 10px; }
+  .desk__head h2 { margin: 0; }
+  .desk__head .btn { width: auto; min-height: 44px; padding: 0 18px; }
+
+  .slots { gap: 4px; }
+  .line { grid-template-columns: minmax(0, 1fr) 150px 44px 44px 44px 64px 92px; gap: 4px; }
+  .line .slot__main { min-height: 40px; border-radius: 10px; padding: 2px 12px 2px 6px; line-height: 1.2; }
+  .mini { min-height: 40px; border-radius: 10px; background: var(--brand-ink-soft); font-weight: 700; font-size: 15px; padding: 0; }
+  .mini[disabled] { opacity: 0.3; cursor: default; }
+  .mini--on { background: var(--brand-yellow); color: var(--brand-ink); }
+  /* Thirteen red buttons in a column would shout: Remove turns red under the pointer. */
+  .mini--danger { background: none; border: 2px solid var(--brand-ink-soft); color: var(--muted-on-dark); }
+  .mini--danger:hover:not([disabled]) { border-color: var(--brand-red-deep); color: var(--brand-red-glow); filter: none; }
+  .line__min { display: grid; grid-template-columns: 42px 1fr 42px; align-items: center; text-align: center; border-radius: 10px; background: var(--brand-ink-soft); color: var(--muted-on-dark); }
+  .line__min b { color: var(--brand-cream); font-size: 20px; }
+  .line__min .mini { background: none; font-size: 22px; }
+  .interval { padding: 3px 0; margin: 2px 0; }
+
+  main.setup { columns: 380px 3; column-gap: 36px; }
+  /* Padding, not the heading's margin: a margin at the top of a column is dropped, and the columns would start uneven. */
+  main.setup section { break-inside: avoid; padding-top: 22px; }
+  main.setup h2 { margin-top: 0; }
+
+  /* Undo and the notice sit under the controls, so they never cover a lineup row. */
+  .undo, .toast { left: max(24px, calc(50vw - 656px)); transform: none; width: var(--side); }
+
+  .sheet { align-items: center; }
+  .sheet__card { border-radius: 22px; }
+}

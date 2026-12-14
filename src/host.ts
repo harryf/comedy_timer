@@ -1,5 +1,7 @@
-// The host's phone page. One big button runs the show; everything else is
+// The host's remote page. One big button runs the show; everything else is
 // below it. All changes go through reduce() and are written to the tablet.
+// In a window 1100 px wide or more (a laptop) it lays out as a desk: the controls
+// on the left, the lineup on the right with every row's controls in the row.
 
 import { findKey, iconName, keyCookie } from "./core/key";
 import { afterEnd, bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
@@ -82,6 +84,9 @@ function clientId(): string {
   }
 }
 const embedded = window.top !== window.self;
+/** A laptop window: narrower than this and the rows have no room for a name. The tablet's drawer (480 px) and phones stay on the phone layout. host.css uses the same width. */
+const desk = window.matchMedia("(min-width: 1100px)");
+desk.addEventListener("change", () => rerender());
 // The iPhone offers this as the icon's name when the page is added. Set as the page loads, not by the
 // Setup button: Harry adds the page straight after scanning the QR code (15:26, name was "Stage Timer").
 if (!embedded) document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", iconName(new Date()));
@@ -211,16 +216,19 @@ function liveView(s: State): string {
         const state = x.id === s.onStage ? "on" : x.id === s.nextId && !running ? "next" : x.id === s.nextId ? "next" : x.done ? "done" : "";
         const divider = x.half !== half && half !== 0 ? `<li class="interval">Interval</li>` : "";
         half = x.half;
-        return `${divider}<li class="slot slot--${state}${x.role === "host" ? " slot--host" : ""}">
+        return `${divider}<li class="slot slot--${state}${x.role === "host" ? " slot--host" : ""}${desk.matches ? " line" : ""}">
           <button class="slot__main" data-do="next" data-v="${x.id}">
             <i class="slot__mark">${state === "on" ? "ON" : state === "next" ? "NEXT" : x.done ? "✓" : ""}</i>
             <span><b>${esc(label(s, x))}${x.role === "headliner" ? " ★" : ""}</b><small>${esc(x.role === "host" ? s.hosts.map((h) => h.name).join(" & ") : at(x.handle))}</small></span>
           </button>
-          <button class="slot__min" data-do="sheet" data-v="${x.id}"><b>${minutesLabel(x.minutes)}</b> min</button>
+          ${desk.matches ? deskTools(s, x) : `<button class="slot__min" data-do="sheet" data-v="${x.id}"><b>${minutesLabel(x.minutes)}</b> min</button>`}
         </li>`;
       })
       .join("");
-    list = `<h2>Lineup <small>tap a name to make it next, tap the time to change it</small></h2>
+    list = desk.matches
+      ? `<div class="desk__head"><h2>Lineup <small>click a name to make it next</small></h2><button class="btn" data-do="add">+ Add an act</button></div>
+      <ul class="slots">${rows}</ul>`
+      : `<h2>Lineup <small>tap a name to make it next, tap the time to change it</small></h2>
       <ul class="slots">${rows}</ul>
       <button class="btn btn--ghost" data-do="add">+ Add an act</button>`;
   } else {
@@ -228,7 +236,7 @@ function liveView(s: State): string {
       <button class="btn btn--ghost" data-do="add">+ Add an act</button>`;
   }
 
-  return `
+  const controls = `
     <div class="pin">
       <section class="status" id="status">
         <small>On the tablet</small>
@@ -237,9 +245,35 @@ function liveView(s: State): string {
       ${big}
     </div>
     ${tools}
-    ${screens}
+    ${screens}`;
+  if (desk.matches) return `<div class="desk"><div class="desk__side">${controls}</div><div class="desk__main">${list}</div></div>`;
+  return `${controls}
     ${list}`;
 }
+
+/**
+ * A lineup row's controls on the desk layout: what the phone keeps in the sheet behind the time.
+ * Every button names its row in `data-id`, so no sheet has to be open.
+ */
+function deskTools(s: State, x: Slot): string {
+  const i = s.slots.indexOf(x);
+  const mini = (what: string, v: string, text: string, title: string, more = "") =>
+    `<button class="mini${more.includes("on") ? " mini--on" : ""}${more.includes("danger") ? " mini--danger" : ""}" data-do="${what}" data-id="${x.id}" data-v="${v}" title="${title}" aria-label="${title}"${more.includes("off") ? " disabled" : ""}>${text}</button>`;
+  const act = x.role !== "host";
+  return `<span class="line__min">${mini("min", "-1", "−", "One minute less", x.minutes <= 1 ? "off" : "")}<output><b>${minutesLabel(x.minutes)}</b> min</output>${mini("min", "1", "+", "One minute more")}</span>
+    ${mini("move", "-1", "↑", "Earlier", i === 0 ? "off" : "")}
+    ${mini("move", "1", "↓", "Later", i === s.slots.length - 1 ? "off" : "")}
+    ${act ? mini("role", "", "★", x.role === "headliner" ? "Headliner: click to make it a spot" : "Make headliner", x.role === "headliner" ? "on" : "") : "<i></i>"}
+    ${act ? `<button class="mini" data-do="sheet" data-v="${x.id}" title="Name, Instagram, minutes">Edit</button>` : "<i></i>"}
+    ${mini("remove", "", "Remove", x.id === s.onStage ? "On stage now: end the set first" : "Remove from the lineup", x.id === s.onStage ? "danger off" : "danger")}`;
+}
+
+/** Template tag: wraps each `<h2>` and what follows it, up to the next one, in a section. */
+const sections = (parts: TemplateStringsArray, ...vals: unknown[]) =>
+  String.raw({ raw: parts }, ...vals)
+    .split(/(?=<h2>)/)
+    .map((p) => (p.trim() ? `<section>${p}</section>` : ""))
+    .join("");
 
 const stepper = (name: string, value: number, label: string) => `
   <label class="field field--step"><span>${label}</span>
@@ -248,7 +282,8 @@ const stepper = (name: string, value: number, label: string) => `
 
 function setupView(s: State): string {
   const host = s.hosts[0];
-  return `
+  // One <section> per heading, so the desk layout can set them in columns without cutting one in two.
+  return sections`
     <h2>Lineup Maker link</h2>
     <textarea id="link" rows="3" placeholder="Paste the link from inyourfacecomedy.ch/lineup/"></textarea>
     <button class="btn btn--primary" data-do="load">Load lineup</button>
@@ -301,7 +336,7 @@ const shareLink = (pass: string) => `${location.origin}/#k=${pass}`;
 
 /** Setup, home screen icon. Not in the tablet's drawer, and not once the page already runs from the icon. */
 function homeView(): string {
-  if (embedded || standalone || !paired()) return "";
+  if (embedded || standalone || desk.matches || !paired()) return "";
   if (!homeReady) {
     return `<h2>On this phone's home screen</h2>
     <button class="btn" data-do="home">Make a home screen icon</button>
@@ -482,7 +517,7 @@ function render() {
     </header>
     ${!sync.online ? `<p class="banner">No connection to the tablet. Same WiFi?</p>` : ""}
     ${!paired() ? `<p class="banner">This phone is not paired, so its buttons do nothing. On the tablet, hold the gear for a second and scan the QR code.</p>` : ""}
-    <main>${tab === "live" ? liveView(s) : setupView(s)}</main>
+    <main class="${tab}">${tab === "live" ? liveView(s) : setupView(s)}</main>
     ${undoLive ? `<button class="undo" data-do="undo">Undo: ${undo!.label}</button>` : ""}
     ${flashLive ? `<p class="toast" role="alert">${esc(flash!.text)}</p>` : ""}
     ${sheetView(s)}`;
@@ -562,7 +597,10 @@ root.addEventListener("click", (ev) => {
       return rerender();
     case "add":
       sheet = { kind: "add" };
-      return rerender();
+      rerender();
+      // A laptop has its keyboard out already; on a phone the focus would throw the keyboard over the sheet.
+      if (desk.matches) document.getElementById("addname")?.focus();
+      return;
     case "closesheet!":
       sheet = null;
       return rerender();
@@ -708,8 +746,8 @@ root.addEventListener("click", (ev) => {
       return rerender();
   }
 
-  if (sheet?.kind !== "slot") return;
-  const id = sheet.id;
+  // A row's own button on the desk layout names its row; on the phone the open sheet does.
+  const id = el.dataset.id ?? (sheet?.kind === "slot" ? sheet.id : "");
   const x = slotOf(s, id);
   if (!x) return;
   forceRender = true;
@@ -744,6 +782,13 @@ root.addEventListener("submit", (ev) => {
     slug: known?.slug,
     photo: known?.photo || undefined,
   });
+});
+
+// Esc closes an open sheet, as a dialog on a laptop does.
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || !sheet) return;
+  sheet = null;
+  rerender();
 });
 
 // Fill the handle as soon as a known comedian is picked in the add sheet.
