@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage Timer: how it works</title>
+<meta name="description" content="A tablet across the room shows each comedian their time, and the whole night runs from one Bluetooth number pad. How the Stage Timer works, and how it links to the Soundboard and Comedy Cam.">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root {
+    --bg: #fbfaf7; --ink: #1c1b19; --soft: #5d5a55; --line: #dedad2; --card: #ffffff;
+    --red: #c8161d; --yellow: #f7c21a; --code: #f1eee7; --link: #a3141a;
+    --stage: #111110; --cream: #fdf3dc; --key: #24231f; --keyline: #3a3833;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121211; --ink: #efece6; --soft: #a8a39a; --line: #33312d; --card: #1b1a18;
+            --red: #ff5a5f; --code: #24221f; --link: #ff8a8d; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  main, footer { max-width: 54rem; margin: 0 auto; padding: 0 1.25rem; }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: var(--link); text-underline-offset: 2px; }
+  p { margin: .6rem 0; }
+  code { background: var(--code); padding: .08em .35em; border-radius: 4px; font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .display { font-family: "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", Impact, sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .01em; }
+
+  /* The first screen: the whole thing in a minute. Always dark, like the tablet. */
+  .hero { background: var(--stage); color: var(--cream); padding: 2.2rem 0 2.8rem; }
+  .hero .in { max-width: 62rem; margin: 0 auto; padding: 0 1.25rem; }
+  .brand { display: flex; align-items: center; gap: .9rem; }
+  .brand img { width: 64px; height: 64px; border-radius: 15px; flex: none; }
+  .brand .name { font-size: 1.5rem; line-height: 1; }
+  .brand .by { font-size: .85rem; color: #a8a39a; }
+  h1 { font-size: clamp(2.3rem, 7vw, 4.4rem); line-height: .98; margin: 1.8rem 0 .9rem; max-width: 15em; }
+  h1 em { font-style: normal; color: var(--yellow); }
+  .hero .lede { font-size: 1.15rem; max-width: 40rem; color: #d8d2c4; margin: 0; }
+  .minute { display: inline-block; margin-top: 2.2rem; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--stage); background: var(--yellow); padding: .2rem .6rem; border-radius: 3px; }
+  .two { display: grid; grid-template-columns: 1fr; gap: 1.6rem; margin-top: 1.1rem; align-items: start; }
+  @media (min-width: 860px) { .two { grid-template-columns: 1.25fr 1fr; gap: 2.4rem; } }
+  figure { margin: 0; }
+  figure img { border-radius: 8px; border: 1px solid #33312d; }
+  figcaption { font-size: .88rem; color: var(--soft); margin-top: .45rem; }
+  .hero figcaption { color: #a8a39a; }
+  .hero h2 { font-size: 1.5rem; margin: 0 0 .5rem; line-height: 1.1; }
+
+  /* The number pad, drawn as it lies in the hand. */
+  .pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; max-width: 23rem; }
+  .k { background: var(--key); border: 1px solid var(--keyline); border-radius: 9px; min-height: 4.1rem; padding: .35rem .45rem; display: flex; flex-direction: column; justify-content: space-between; color: #77736a; }
+  .k b { font-size: 1.05rem; line-height: 1; font-weight: 700; }
+  .k span { font-size: .72rem; line-height: 1.15; font-weight: 600; }
+  .k.on { background: var(--cream); border-color: var(--cream); color: var(--stage); }
+  .k.go { background: var(--yellow); border-color: var(--yellow); color: var(--stage); }
+  .k.stop { background: #e53935; border-color: #e53935; color: #fff; }
+  .k.wide { grid-column: span 2; }
+  .k.tall { grid-row: span 2; }
+  .padnote { font-size: .88rem; color: #a8a39a; max-width: 23rem; margin-top: .7rem; }
+
+  .night { list-style: none; margin: 1.6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .7rem; }
+  .night li { background: #1b1a18; border: 1px solid #33312d; border-radius: 8px; padding: .7rem .8rem .75rem; display: grid; grid-template-columns: auto 1fr; gap: .1rem .75rem; align-items: start; }
+  .night .cap { grid-row: span 2; min-width: 2.5rem; height: 2.5rem; padding: 0 .5rem; border-radius: 7px; background: var(--cream); color: var(--stage); display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; }
+  .night .cap.go { background: var(--yellow); }
+  .night .cap.stop { background: #e53935; color: #fff; font-size: .8rem; }
+  .night b { font-size: .98rem; }
+  .night span { font-size: .88rem; color: #bdb7aa; line-height: 1.4; }
+  .enough { margin: 1.8rem 0 0; font-size: 1rem; color: #d8d2c4; }
+  .enough a { color: var(--yellow); }
+
+  /* The detail below. */
+  nav.toc { margin: 2.2rem 0 0; padding: .9rem 1.1rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  nav.toc b { display: block; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); margin-bottom: .3rem; }
+  nav.toc ol { margin: 0; padding: 0 0 0 1.2rem; columns: 2 15rem; column-gap: 2rem; }
+  nav.toc li { margin: .12rem 0; break-inside: avoid; }
+  main h2 { font-size: 1.5rem; margin: 3.2rem 0 .6rem; padding-top: 1rem; border-top: 3px solid var(--yellow); scroll-margin-top: .5rem; line-height: 1.2; }
+  main h3 { font-size: 1.08rem; margin: 1.6rem 0 .3rem; }
+  .sum { color: var(--soft); margin-top: 0; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 1.1rem 0; }
+  .shots.wide { grid-template-columns: 1fr; }
+  @media (min-width: 700px) { .shots.duo { grid-template-columns: 1fr 2.6fr; align-items: start; } }
+  .tablewrap { overflow-x: auto; margin: .9rem 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; }
+  th, td { text-align: left; padding: .5rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  @media (max-width: 640px) {
+    thead { display: none; }
+    tr { display: block; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+    td { display: block; padding: .1rem 0; border: 0; }
+    td:first-child { white-space: normal; }
+    td:empty { display: none; }
+    td[data-l]::before { content: attr(data-l) ": "; color: var(--soft); font-size: .85em; }
+  }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 6px; margin: .7rem 0; }
+  summary { cursor: pointer; padding: .7rem 1rem; font-weight: 600; }
+  summary::marker { color: var(--red); }
+  details > div { padding: 0 1rem .8rem; }
+  .note { border-left: 4px solid var(--red); background: var(--card); padding: .7rem 1rem; margin: 1rem 0; border-radius: 0 6px 6px 0; }
+  .flow { margin: 1.2rem 0; overflow-x: auto; }
+  .flow svg { display: block; min-width: 680px; width: 100%; height: auto; }
+  .flow .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .flow .hub { fill: var(--stage); stroke: var(--yellow); stroke-width: 2.5; }
+  .flow text { fill: var(--ink); font: 600 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .flow text.s { fill: var(--soft); font-weight: 400; font-size: 12.5px; }
+  .flow text.h { fill: #fdf3dc; }
+  .flow text.hs { fill: #bdb7aa; font-weight: 400; font-size: 12.5px; }
+  .flow .wire { stroke: var(--soft); stroke-width: 1.6; fill: none; marker-end: url(#tip); }
+  .flow .hot { stroke: var(--red); }
+  .flow #tip path { fill: var(--soft); }
+  ul.tight { padding-left: 1.2rem; }
+  ul.tight li { margin: .25rem 0; }
+  footer { margin-top: 4rem; padding-top: 1.2rem; padding-bottom: 3rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9rem; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="in">
+    <div class="brand">
+      <img src="icon.png" alt="Stage Timer icon: the IN YOUR FACE logo inside a clock ring" width="64" height="64">
+      <div>
+        <div class="name display">Stage Timer</div>
+        <div class="by">IN YOUR FACE Comedy, Zürich</div>
+      </div>
+    </div>
+
+    <h1 class="display">A clock for the comedian. <em>One number pad</em> for the whole night.</h1>
+    <p class="lede">A tablet hangs opposite the stage and shows each comedian how long they have been on. The host runs the night from a Bluetooth number pad: every key plays a sound and moves the clock along with it.</p>
+
+    <span class="minute">The 60 second version</span>
+    <div class="two">
+      <figure>
+        <img src="img/set.webp" width="1100" height="688" alt="The tablet during a set: the comedian's name and handle, 7 min, and a clock reading 4:20 that fills the screen">
+        <figcaption>What the comedian sees from the stage, 6 m away: their name, their set length, and the time so far. In the last minute the screen flashes once. Over time it turns red and keeps counting.</figcaption>
+      </figure>
+      <div>
+        <h2 class="display">The pad</h2>
+        <div class="pad" role="img" aria-label="A number pad. 7 pre-show, 8 break, 9 end, 1 open the show, 2 back from the break, 0 next comedian, Clear stops the sound.">
+          <div class="k stop"><b>Clear</b><span>Stop</span></div><div class="k"><b>=</b></div><div class="k"><b>/</b></div><div class="k"><b>*</b></div>
+          <div class="k on"><b>7</b><span>Pre-show</span></div><div class="k on"><b>8</b><span>Break</span></div><div class="k on"><b>9</b><span>End</span></div><div class="k"><b>-</b></div>
+          <div class="k"><b>4</b><span>your jingle</span></div><div class="k"><b>5</b><span>your jingle</span></div><div class="k"><b>6</b></div><div class="k"><b>+</b></div>
+          <div class="k on"><b>1</b><span>Open the show</span></div><div class="k on"><b>2</b><span>Back from break</span></div><div class="k"><b>3</b></div><div class="k tall"><b>Enter</b></div>
+          <div class="k go wide"><b>0</b><span>Next comedian</span></div><div class="k"><b>.</b></div>
+        </div>
+        <p class="padnote">The pad talks to the Soundboard on the Mac. The Soundboard plays the sound and tells the tablet what just happened.</p>
+      </div>
+    </div>
+
+    <ol class="night">
+      <li><span class="cap">7</span><b>Doors</b><span>Pre-show music. The tablet shows the flyer and the host, and the show is set back to the start.</span></li>
+      <li><span class="cap">1</span><b>Showtime</b><span>The host's walk-on jingle. The host's clock starts.</span></li>
+      <li><span class="cap go">0</span><b>Next comedian</b><span>The jingle plays, then the act's clock starts. Press it again when they finish: the clock stops and the host is back on.</span></li>
+      <li><span class="cap">8</span><b>Break</b><span>Break music. The tablet thanks the first half's acts by name, with their Instagram.</span></li>
+      <li><span class="cap">2</span><b>Second half</b><span>The host's second jingle, then <b>0</b> for each act as before.</span></li>
+      <li><span class="cap">9</span><b>Good night</b><span>End music. The tablet shows who was on, where to follow them and the next shows.</span></li>
+      <li><span class="cap stop">Clear</span><b>Wrong key?</b><span>Clear cuts the sound. Three times in silence takes the last step back.</span></li>
+    </ol>
+
+    <p class="enough">That is the whole night: once the lineup is loaded, nobody touches a screen. Everything below is detail. <a href="#pieces">Read on</a> if you want it.</p>
+  </div>
+</header>
+
+<main>
+  <nav class="toc" aria-label="On this page">
+    <b>The detail</b>
+    <ol>
+      <li><a href="#pieces">The pieces and how they talk</a></li>
+      <li><a href="#clock">What the comedian sees</a></li>
+      <li><a href="#room">What the audience sees</a></li>
+      <li><a href="#pad">The pad, key by key</a></li>
+      <li><a href="#lineup">Loading the lineup</a></li>
+      <li><a href="#controls">Phone and laptop controls</a></li>
+      <li><a href="#soundboard">The Soundboard link</a></li>
+      <li><a href="#cam">The Comedy Cam link</a></li>
+      <li><a href="#inside">Under the hood</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="pieces">1. The pieces and how they talk</h2>
+  <p class="sum">The tablet is the one source of truth. Everything else reads it or nudges it, over the venue's WiFi. Nothing needs the internet during a show.</p>
+  <div class="flow">
+    <svg viewBox="0 0 860 400" role="img" aria-label="The number pad drives the Soundboard on a Mac. The Soundboard sends cues to the tablet. Phones and a laptop browser control the tablet. Comedy Cam reads who is on stage. The website supplies the lineup and photos before the show.">
+      <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>
+      <rect class="box" x="10" y="30" width="170" height="64" rx="8"/><text x="26" y="58">Number pad</text><text class="s" x="26" y="78">Bluetooth, in the hand</text>
+      <rect class="box" x="10" y="150" width="170" height="84" rx="8"/><text x="26" y="178">Soundboard</text><text class="s" x="26" y="198">Mac app: music,</text><text class="s" x="26" y="215">jingles, effects</text>
+      <rect class="hub" x="330" y="130" width="210" height="124" rx="10"/><text class="h" x="350" y="162">Stage Timer</text><text class="hs" x="350" y="184">Android tablet opposite</text><text class="hs" x="350" y="201">the stage. Keeps the show:</text><text class="hs" x="350" y="218">lineup, who is on, the clock.</text><text class="hs" x="350" y="238">Also keeps the boards.</text>
+      <rect class="box" x="680" y="30" width="170" height="64" rx="8"/><text x="696" y="58">Phones</text><text class="s" x="696" y="78">the same controls, paired</text>
+      <rect class="box" x="680" y="160" width="170" height="64" rx="8"/><text x="696" y="188">Laptop browser</text><text class="s" x="696" y="208">full control of the lineup</text>
+      <rect class="box" x="680" y="300" width="170" height="64" rx="8"/><text x="696" y="328">Comedy Cam</text><text class="s" x="696" y="348">iPhone, takes the photos</text>
+      <rect class="box" x="330" y="320" width="210" height="64" rx="8"/><text x="350" y="348">inyourfacecomedy.ch</text><text class="s" x="350" y="368">lineup link, names, photos</text>
+      <path class="wire" d="M95 94 V148"/><text class="s" x="104" y="126">a key press</text>
+      <path class="wire hot" d="M180 180 H328"/><text class="s" x="200" y="170">cues: "next", "break"</text>
+      <path class="wire" d="M328 210 H182"/><text class="s" x="200" y="228">what the show is doing</text>
+      <path class="wire" d="M680 62 C610 62 590 110 542 140"/><text class="s" x="560" y="72">taps</text>
+      <path class="wire" d="M680 192 H542"/><text class="s" x="574" y="182">clicks</text>
+      <path class="wire" d="M540 240 C600 270 620 320 678 330"/><text class="s" x="560" y="300">who is on stage</text>
+      <path class="wire" d="M435 320 V256"/><text class="s" x="444" y="294">before the show</text>
+    </svg>
+  </div>
+  <ul class="tight">
+    <li><b>The tablet</b> (a Samsung Galaxy Tab) runs the Stage Timer app. It holds the whole show as one small document: the lineup, who is on, when their clock started.</li>
+    <li><b>The Soundboard</b> is a Mac app that plays the night's music and jingles from the number pad. Each moment it plays is sent to the tablet as a cue.</li>
+    <li><b>Phones and a laptop</b> open the tablet's control page in a browser. They are the way to load the lineup and to fix things: a late act, a longer set, a drop-in.</li>
+    <li><b><a href="https://harryf.github.io/comedy_cam/">Comedy Cam</a></b> is an iPhone app that photographs the show by itself. It asks the tablet who is on stage, so photos get the right name.</li>
+  </ul>
+
+  <h2 id="clock">2. What the comedian sees</h2>
+  <p class="sum">A clock that counts up, big enough to read from the stage. It never asks anything of the comedian.</p>
+  <div class="shots">
+    <figure><img loading="lazy" src="img/set.webp" width="1100" height="688" alt="Clock at 4:20 of 7 minutes, black screen"><figcaption><b>On time.</b> Name, Instagram handle, set length. The bar at the bottom fills as the set runs.</figcaption></figure>
+    <figure><img loading="lazy" src="img/set-warn.webp" width="1100" height="688" alt="Clock in the last minute of the set"><figcaption><b>Last minute.</b> The screen flashes once, and the digits turn yellow. Sets of 20 minutes or more warn with five minutes left.</figcaption></figure>
+    <figure><img loading="lazy" src="img/set-over.webp" width="1100" height="688" alt="Clock at 8:00 on a red screen, one minute over"><figcaption><b>Over.</b> Red, with the time over in the corner. It keeps counting, so the host knows by how much.</figcaption></figure>
+    <figure><img loading="lazy" src="img/host-card.webp" width="1100" height="688" alt="The host's own card with a plain count"><figcaption><b>Between acts.</b> The host's card with a plain count. It never names the next act: the host announces them.</figcaption></figure>
+  </div>
+  <p>The host's own spots have a length too. They open each half as rows in the running order, so a host who talks for 15 minutes sees it.</p>
+
+  <h2 id="room">3. What the audience sees</h2>
+  <p class="sum">Before the show, in the break and at the end the same tablet turns to the room and sells the night.</p>
+  <div class="shots">
+    <figure><img loading="lazy" src="img/preshow.webp" width="1100" height="688" alt="Pre-show slide with the show's flyer"><figcaption><b>Pre-show.</b> The show's flyer, then the host. Nobody on the bill is named yet.</figcaption></figure>
+    <figure><img loading="lazy" src="img/break.webp" width="1100" height="688" alt="Break slide: the flyer with a BREAK stamp and a QR code to follow"><figcaption><b>Break.</b> The acts of the first half, one slide each, with a QR code to their Instagram.</figcaption></figure>
+  </div>
+  <ul class="tight">
+    <li>At the end: a thank you, the second half's acts, the host, the calendar and the next three shows.</li>
+    <li>An act is never named before their half is over. Surprise guests stay a surprise.</li>
+    <li>Slides turn by themselves. A swipe on the tablet moves them, a tap holds one for 30 seconds.</li>
+    <li>Photos, handles and coming shows are copied from the website when the tablet has internet, and shown from the tablet's own store on the night.</li>
+  </ul>
+
+  <h2 id="pad">4. The pad, key by key</h2>
+  <p class="sum">A key says what moment of the night it is. The tablet works out what that means from where the show stands.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Key</th><th>The Soundboard plays</th><th>The tablet does</th></tr></thead>
+    <tbody>
+      <tr><td>7 Pre-show</td><td data-l="Plays">The pre-show playlist, on a loop</td><td data-l="Tablet">Sets the show back to the start and shows the pre-show slides</td></tr>
+      <tr><td>1 Open</td><td data-l="Plays">The host's first walk-on jingle</td><td data-l="Tablet">Starts the host's opening spot</td></tr>
+      <tr><td>0 Next comedian</td><td data-l="Plays">The "next comedian" jingle</td><td data-l="Tablet">Once the jingle has played out: starts the next act's clock. If an act is on: ends their set</td></tr>
+      <tr><td>8 Break</td><td data-l="Plays">The break playlist</td><td data-l="Tablet">Shows the break slides. What is left of the first half counts as done</td></tr>
+      <tr><td>2 Back from break</td><td data-l="Plays">The host's second jingle</td><td data-l="Tablet">Starts the host's spot that opens the second half</td></tr>
+      <tr><td>9 End</td><td data-l="Plays">The end playlist</td><td data-l="Tablet">Shows the end slides</td></tr>
+      <tr><td>Clear</td><td data-l="Plays">Stops every sound at once</td><td data-l="Tablet">Nothing. Three presses in silence take the last cue back</td></tr>
+    </tbody>
+  </table></div>
+  <p>The keys are a starting layout. Any sound or playlist on the board can carry any cue, and the pad works while another app is in front on the Mac.</p>
+  <details>
+    <summary>What happens when a key is hit by mistake</summary>
+    <div>
+      <ul class="tight">
+        <li><b>The same key twice in a hurry.</b> A second "next" within 2 seconds counts as the same press.</li>
+        <li><b>A jingle cut short.</b> Clear while a sound plays stops the sound, and its cue is never sent.</li>
+        <li><b>The wrong moment.</b> Three Clears in silence take the last cue back. The tablet allows that for 30 seconds, and only if nothing else has changed the show since.</li>
+        <li><b>Pre-show hit in the break.</b> The show is reset, so press 8 again: the tablet goes back to the break with the second half next.</li>
+        <li><b>Joining late.</b> If the first thing started is the fourth act, the rows above count as done and the night carries on from there.</li>
+        <li><b>A key and a phone at the same instant.</b> The first one wins, the other is told and nothing is done twice.</li>
+        <li><b>The tablet is out of reach.</b> The sound still plays. A cue that did not get through is shown in red on the Mac and is never sent late.</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>What the pad cannot do</summary>
+    <div>
+      <p>The pad steps the show. It does not edit it. Loading the lineup, changing an act's minutes, moving an act or adding a drop-in is done on a phone or the laptop (section 6). On a normal night that is one paste before doors.</p>
+    </div>
+  </details>
+
+  <h2 id="lineup">5. Loading the lineup</h2>
+  <p class="sum">One link from the website's Lineup Maker carries the whole bill: the show, the host, both halves, and minutes per act.</p>
+  <ul class="tight">
+    <li>Paste the link on the control page. The tablet fills in names, Instagram handles and photos from its copy of the website.</li>
+    <li>Somebody the website does not know rides along by name and still gets a clock.</li>
+    <li>Each act has their own minutes. Without set times in the link, defaults apply: 5 for a spot, 15 for a headliner, 10 for the host.</li>
+    <li>A double bill works too: two acts who each open for the other.</li>
+    <li>No lineup at all? The big button is then a plain timer.</li>
+  </ul>
+
+  <h2 id="controls">6. Phone and laptop controls</h2>
+  <p class="sum">One page, served by the tablet itself. On a phone it is one big button. On a laptop it is the whole running order with every control on its row.</p>
+  <div class="shots duo">
+    <figure><img loading="lazy" src="img/phone.webp" width="600" height="1298" alt="The phone page: who is on, a big END SET button, clock tools, screen buttons and the lineup"><figcaption><b>Phone.</b> The big button always does the next obvious thing.</figcaption></figure>
+    <figure><img loading="lazy" src="img/desk.webp" width="1500" height="938" alt="The laptop layout: controls on the left, the running order on the right with minutes, move, headliner, edit and remove on each row"><figcaption><b>Laptop.</b> Minutes, earlier, later, headliner, edit and remove on every row. "Add an act" can place the newcomer after any row.</figcaption></figure>
+  </div>
+  <ul class="tight">
+    <li><b>Pairing.</b> Scan the QR code in the tablet's settings drawer. No account, no login.</li>
+    <li><b>More phones.</b> A paired phone can hand out a link (QR code or WhatsApp) that works for 12 hours and can be stopped.</li>
+    <li><b>In step.</b> Several phones can be open at once. Two taps on START in the same moment start one act, not two.</li>
+    <li><b>Home screen.</b> On an iPhone the page can sit on the home screen and opens with no browser bar.</li>
+    <li><b>From the Soundboard.</b> Its Controls button opens the laptop layout in the browser, already paired.</li>
+    <li><b>Undo.</b> The last change can be taken back with one tap.</li>
+    <li><b>Without any of them.</b> A switch lets the tablet's own touch screen run the show. It is off by default, because the audience can reach the tablet.</li>
+  </ul>
+
+  <h2 id="soundboard">7. The Soundboard link</h2>
+  <p class="sum">The Soundboard is the Mac app that plays the night. It finds the tablet by itself and needs one key, once.</p>
+  <ul class="tight">
+    <li><b>Finding the tablet.</b> The tablet announces itself on the WiFi (Bonjour). The Soundboard shows a chip with the show's name and who is on.</li>
+    <li><b>The key.</b> Reading the show needs none. Stepping it needs the soundboard key, shown on a paired phone under Setup and kept in the Mac's Keychain. A new key can be made at any time, which shuts the old one out.</li>
+    <li><b>Cues.</b> Each moment of the board (pre-show, open, next, break, back, end) goes to the tablet as one small message. The tablet answers with what it did.</li>
+    <li><b>Controls.</b> One click opens the tablet's control page on the Mac, paired for 12 hours.</li>
+    <li><b>Boards on the tablet.</b> The tablet can keep whole soundboards: the sounds, the keys, the playlists. A board made on one Mac is fetched on another at the venue. They stay through app updates and have nothing to do with any one night's lineup.</li>
+  </ul>
+  <details>
+    <summary>The calls, for someone building against it</summary>
+    <div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Call</th><th>Does</th><th>Needs</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET /api/state</code></td><td>The whole show, with the tablet's clock. Can wait until something changes</td><td data-l="Needs">No key</td></tr>
+          <tr><td><code>POST /api/cue</code></td><td>One moment: <code>preshow</code>, <code>open</code>, <code>next</code>, <code>break</code>, <code>restart</code>, <code>end</code>, <code>undo</code></td><td data-l="Needs">Soundboard key</td></tr>
+          <tr><td><code>POST /api/desk</code></td><td>A 12 hour pass to open the control page paired</td><td data-l="Needs">Soundboard key</td></tr>
+          <tr><td><code>GET /api/boards</code></td><td>The boards kept on the tablet, with size and checksum</td><td data-l="Needs">Soundboard key</td></tr>
+          <tr><td><code>PUT</code>, <code>GET</code>, <code>DELETE /api/boards/&lt;name&gt;</code></td><td>Store, fetch or remove one board file</td><td data-l="Needs">Soundboard key</td></tr>
+        </tbody>
+      </table></div>
+      <p>The tablet listens on port 8080 and advertises <code>_stagetimer._tcp</code>. The key travels in the header <code>X-Timer-Key</code>. A cue carries an id, so the same press sent twice is applied once.</p>
+    </div>
+  </details>
+
+  <h2 id="cam">8. The Comedy Cam link</h2>
+  <p class="sum"><a href="https://harryf.github.io/comedy_cam/">Comedy Cam</a> photographs the show by itself: the audience when it laughs, the comedian on stage. The Stage Timer tells it whose set it is.</p>
+  <ul class="tight">
+    <li>It finds the tablet the same way the Soundboard does and only reads. It needs no key and can change nothing.</li>
+    <li>The show's name comes from the timer.</li>
+    <li>Photos of a comedian are named after who the timer says is on stage. Audience photos note whose set the laugh belonged to.</li>
+    <li>The tablet keeps a log of the night for 36 hours: who was on, from when to when. If the link drops, the names are filled in afterwards from the log.</li>
+  </ul>
+
+  <h2 id="inside">9. Under the hood</h2>
+  <p class="sum">Small on purpose. The tablet stores one document, and every rule of the show is in one tested function.</p>
+  <ul class="tight">
+    <li><b>A clock is a start time and a limit.</b> Nothing ticks and nothing is sent each second, so no lost message can make two screens disagree.</li>
+    <li><b>One state, one function.</b> The show changes only through one function: the state before, an action, the state after. A phone tap, a laptop click and a pad cue all go through it.</li>
+    <li><b>The tablet app is a thin shell.</b> A full screen web view, a small web server and a store. The screens and all the logic are TypeScript, covered by 152 tests.</li>
+    <li><b>Writes cannot cross.</b> A change is accepted only if it was made against the current version of the show. Otherwise the sender looks again first.</li>
+    <li><b>No internet on the night.</b> Photos, flyers and fonts are on the tablet before doors. The page never loads anything from outside.</li>
+    <li><b>Local network only.</b> There is no route to the tablet from the internet, and none is wanted. Anything that changes the show needs a key.</li>
+    <li><b>Kept awake.</b> The screen stays on at full brightness, and the tablet keeps itself known to the WiFi so phones can always find it.</li>
+  </ul>
+  <details>
+    <summary>Who may do what</summary>
+    <div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Key</th><th>Who has it</th><th>May</th><th>Lasts</th></tr></thead>
+        <tbody>
+          <tr><td>None</td><td data-l="Who">Anyone on the WiFi</td><td data-l="May">Read the show</td><td data-l="Lasts"></td></tr>
+          <tr><td>Pairing key</td><td data-l="Who">A phone that scanned the tablet's QR code</td><td data-l="May">Everything</td><td data-l="Lasts">Until the app is removed</td></tr>
+          <tr><td>Phone pass</td><td data-l="Who">A phone added by link</td><td data-l="May">Run and edit the show</td><td data-l="Lasts">12 hours, can be stopped</td></tr>
+          <tr><td>Soundboard key</td><td data-l="Who">The Soundboard's Keychain</td><td data-l="May">Send cues, open the controls, keep boards</td><td data-l="Lasts">Until a new one is made</td></tr>
+          <tr><td>Desk pass</td><td data-l="Who">The browser the Soundboard opened</td><td data-l="May">Run and edit the show</td><td data-l="Lasts">12 hours from each opening</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </details>
+  <div class="note">Built for IN YOUR FACE Comedy's own nights in Zürich. It is one tablet in one room, not a product: there is no store listing and no account system.</div>
+</main>
+
+<footer>
+  Stage Timer 1.12.0 &middot; December 2026 &middot; <a href="https://inyourfacecomedy.ch/">inyourfacecomedy.ch</a> &middot; <a href="https://harryf.github.io/comedy_cam/">Comedy Cam</a>
+</footer>
+</body>
+</html>
