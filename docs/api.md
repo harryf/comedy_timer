@@ -73,8 +73,8 @@ Since v1.8.0. A cue is a moment of the night, named as the Soundboard names its 
 | `preshow` | the pre-show playlist starts | The show goes back to the top: pre-show screen, every act still to come, same lineup and minutes |
 | `open` | the jingle that opens the show | The host's opening spot starts. Only at the top of the show |
 | `next` | the "next comedian" jingle | A toggle: starts the next row of the running order, or ends the set that is on. The same step as the big button on the phone |
-| `break` | the break playlist starts | The break cards (ends a set that is still on) |
-| `restart` | the jingle for the host after the break | The host's second spot starts |
+| `break` | the break playlist starts | The break cards (ends a set that is still on). The first half is then behind the show: the second half is next, wherever the show stood |
+| `restart` | the jingle for the host after the break | The host's second spot starts. On a show nobody has touched since a reset it still starts the second half |
 | `end` | the closing playlist starts | The thank you card (ends a set that is still on) |
 | `undo` | a cue was sent by mistake | The show goes back to where it stood before the last cue |
 
@@ -82,6 +82,7 @@ Things worth knowing:
 
 - When the last act of the first half ends, the break cards come up by themselves, and after the last act of the show the thank you card. `break` and `end` then answer `already`. Send them all the same.
 - While the host's spot runs, `next` starts the first act and ends the host spot in one step.
+- A cue says where the night is and the lineup follows (since 1.11.0). So after a `preshow` sent by mistake in the interval, `break` puts the show back at the break: every row of the first half counts as done. A lineup with no interval has no first half to close: there `break` is only the screen. `end` is only the screen as well.
 - A lineup with a host but no host rows (built by hand): `open` and `restart` bring up the host card. A double bill with no host: they start the act who opens that half. No lineup at all: `next` starts and stops the plain timer, `open` and `restart` answer `lineup`.
 - `undo` works for 30 s after a cue and only while nobody else has changed the show since (a phone tap, another cue). It takes back one cue, once.
 - A phone can always correct what a cue did. The cue and the phones use the same rules, so the two never fight: when a phone tap and a cue land in the same moment, the first one counts and the cue answers `changed`.

@@ -148,9 +148,9 @@ describe("one button runs the night", () => {
   test("a lineup loaded before v1.5.2 still has a Host closes row: the end card comes all the same and the button rests", () => {
     let s = load(BREW);
     s = { ...s, slots: [...s.slots, { id: "old", name: "Host", handle: "", minutes: 2, role: "host", half: 2, done: false }] };
-    for (const id of [5, 6].map((i) => s.slots[i].id)) s = run(s, [{ type: "start", id }, { type: "endSet" }]);
-    expect(s.screen).toBe("link"); // first half acts are still open
     for (const id of [1, 2, 3].map((i) => s.slots[i].id)) s = run(s, [{ type: "start", id }, { type: "endSet" }]);
+    expect(s.screen).toBe("break");
+    for (const id of [5, 6].map((i) => s.slots[i].id)) s = run(s, [{ type: "start", id }, { type: "endSet" }]);
     expect(s.screen).toBe("end");
     expect(bigStep(s)).toBe("over");
   });

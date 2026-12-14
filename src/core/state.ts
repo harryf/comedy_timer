@@ -62,7 +62,8 @@ export type Action =
   | { type: "setMinutes"; id: string; minutes: number }
   | { type: "adjust"; deltaSec: number }
   | { type: "editSlot"; id: string; name?: string; handle?: string; role?: Role }
-  | { type: "addSlot"; name: string; handle: string; minutes?: number; slug?: string; photo?: string }
+  /** `after` names the row the act follows (null: the top of the list). Without it the act goes where a drop-in goes. */
+  | { type: "addSlot"; name: string; handle: string; minutes?: number; slug?: string; photo?: string; after?: string | null }
   | { type: "removeSlot"; id: string }
   | { type: "moveSlot"; id: string; dir: -1 | 1 }
   | { type: "setShowName"; name: string; slug?: string }
@@ -220,6 +221,8 @@ export type CueStep = { action: Action; did: CueDid } | { why: CueWhy };
  *  - end: the closing music starts. The thank you card.
  * Without a host spot in the lineup, open and restart bring up the host card; with no host at all
  * (double bill) they start the act who opens.
+ * A cue says where the night is, so the lineup follows it: the break leaves the first half behind
+ * (reduce, "screen"), and so does the host's return on a show that was reset.
  */
 export function cueStep(s: State, cue: CueName, now: number, id?: string): CueStep {
   if (id && s.cue?.id === id) return { why: "repeat" };
@@ -237,8 +240,14 @@ export function cueStep(s: State, cue: CueName, now: number, id?: string): CueSt
       return { action: { type: "resetShow" }, did: "reset" };
     case "open":
       return untouched ? hostOn() : { why: "begun" };
-    case "restart":
-      return s.screen === "set" ? { why: "running" } : hostOn();
+    case "restart": {
+      if (s.screen === "set") return { why: "running" };
+      // On a show nobody has touched (reset by mistake) the host's return still means the second
+      // half: its first row starts, and that start leaves the first half behind.
+      const second = s.slots.find((x) => x.half === 2);
+      if (untouched && second && (second.role === "host" || !s.hosts.length)) return { action: { type: "start", id: second.id }, did: "start" };
+      return hostOn();
+    }
     case "next": {
       if (s.cue?.name === "next" && now - s.cue.at < CUE_AGAIN_MS) return { why: "soon" };
       switch (bigStep(s)) {
@@ -301,6 +310,11 @@ export function reduce(prev: State, a: Action, now: number): State {
     s.onStage = null;
     s.timer = null;
   };
+  /** The interval is here: what is left of the first half is behind us. Only a lineup with a second half has one. */
+  const closeFirstHalf = () => {
+    if (!s.slots.some((x) => x.half === 2)) return;
+    for (const x of s.slots) if (x.half === 1 && x.id !== s.onStage) x.done = true;
+  };
   const go = (screen: Screen) => {
     s.screen = screen;
     s.screenSince = now;
@@ -353,9 +367,14 @@ export function reduce(prev: State, a: Action, now: number): State {
     }
     case "start": {
       const target = a.id === undefined ? slot(s.nextId) : slot(a.id);
+      // A show that starts in the middle (a reset by mistake, then a jump to who is really on)
+      // goes on from there: the rows above are behind us. Once the show runs, a jump is only a
+      // change of order and the act passed over stays open.
+      const untouched = !s.onStage && !s.timer && !s.slots.some((x) => x.done);
       if (s.onStage && s.onStage !== target?.id) finishCurrent();
       closeLog();
       if (target) {
+        if (untouched) for (const x of s.slots.slice(0, s.slots.indexOf(target))) x.done = true;
         openLog(target);
         target.done = false;
         s.onStage = target.id;
@@ -384,6 +403,7 @@ export function reduce(prev: State, a: Action, now: number): State {
     }
     case "screen": {
       if (s.screen === "set") finishCurrent();
+      if (a.screen === "break") closeFirstHalf();
       if (!slot(s.nextId) || slot(s.nextId)!.done) s.nextId = firstOpen(s.slots);
       if (a.screen === "break") s.seenAtBreak = s.slots.filter((x) => x.done).map((x) => x.id);
       go(a.screen);
@@ -436,6 +456,17 @@ export function reduce(prev: State, a: Action, now: number): State {
       // Once the show runs, a drop-in joins the half now running, before its last act (after a
       // last act who is on or done). Before the show an added act goes to the end, ahead of the
       // host's closing spot. Host spots are never the "last act".
+      // A place was named: right behind that row, in its half (null: the top). The act is next
+      // when that puts it between what has been and who was next.
+      const behind = a.after === null ? null : slot(a.after);
+      if (a.after === null || behind) {
+        const at = behind ? s.slots.indexOf(behind) + 1 : 0;
+        const following = s.slots[at];
+        added.half = behind?.half ?? following?.half ?? 1;
+        s.slots.splice(at, 0, added);
+        if (!slot(s.nextId) || (following?.id === s.nextId && (!behind || behind.done || behind.id === s.onStage))) s.nextId = added.id;
+        return s;
+      }
       const here = slot(s.onStage) ?? slot(s.nextId);
       let at = s.slots.length;
       if (here && (s.onStage || s.slots.some((x) => x.done))) {

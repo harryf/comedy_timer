@@ -84,7 +84,7 @@ h2 small { display: block; letter-spacing: 0; text-transform: none; font-weight:
 
 .field { display: block; margin: 10px 0; }
 .field > span { display: block; font-size: 13px; font-weight: 700; color: var(--muted-on-dark); margin-bottom: 4px; }
-input, textarea { width: 100%; font: inherit; color: var(--brand-ink); background: var(--brand-cream); border: 0; border-radius: 12px; padding: 14px; min-height: 52px; }
+input, textarea, select { width: 100%; font: inherit; color: var(--brand-ink); background: var(--brand-cream); border: 0; border-radius: 12px; padding: 14px; min-height: 52px; }
 input[disabled] { opacity: 0.6; }
 textarea { resize: vertical; }
 .field--step { display: grid; grid-template-columns: 1fr auto; align-items: center; }

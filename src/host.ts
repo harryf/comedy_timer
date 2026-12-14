@@ -4,7 +4,7 @@
 // on the left, the lineup on the right with every row's controls in the row.
 
 import { findKey, iconName, keyCookie } from "./core/key";
-import { afterEnd, bigStep, clock, hostSpotLabel, mmss, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
+import { afterEnd, bigStep, clock, hostSpotLabel, mmss, reduce, stepAction, minutesLabel, type Action, type Screen, type Slot, type State } from "./core/state";
 import { parseLineupLink, type Pack } from "./core/lineup";
 import { Sync, wakeWith, type Why } from "./sync";
 import { at, esc, qrSvg, versionLine, type Version } from "./ui";
@@ -455,6 +455,23 @@ function netView(): string {
     ${drops}`;
 }
 
+/**
+ * Where a new act goes: by itself (the reducer's drop-in rule, named here so the host sees it),
+ * or right after a row of the lineup. No field for an empty lineup.
+ */
+function placeField(s: State): string {
+  if (!s.slots.length) return "";
+  const tried = reduce(s, { type: "addSlot", name: "?", handle: "" }, 0).slots;
+  const at = tried.findIndex((x) => !s.slots.some((y) => y.id === x.id));
+  const before = at > 0 ? slotOf(s, tried[at - 1].id) : undefined;
+  const auto = before ? `after ${label(s, before)}` : "first";
+  const rows = s.slots
+    .map((x) => `<option value="${esc(x.id)}">After ${esc(label(s, x))}${x.done ? " (done)" : x.id === s.onStage ? " (on stage)" : ""}</option>`)
+    .join("");
+  return `<label class="field"><span>Place in the lineup</span><select id="addafter">
+    <option value="">Automatic: ${esc(auto)}</option><option value="top">First in the show</option>${rows}</select></label>`;
+}
+
 function sheetView(s: State): string {
   if (!sheet) return "";
   if (sheet.kind === "add") {
@@ -463,6 +480,7 @@ function sheetView(s: State): string {
       <label class="field"><span>Name</span><input id="addname" list="people" autocomplete="off" required></label>
       <datalist id="people">${pack.comedians.map((c) => `<option value="${esc(c.name)}">`).join("")}</datalist>
       <label class="field"><span>Instagram</span><input id="addhandle" autocapitalize="off" placeholder="filled in for known comedians"></label>
+      ${placeField(s)}
       <button class="btn btn--primary" type="submit">Add act</button>
       <button class="btn btn--ghost" type="button" data-do="closesheet!">Cancel</button>
     </form></div>`;
@@ -773,6 +791,7 @@ root.addEventListener("submit", (ev) => {
   const name = val("addname").trim();
   if (!name) return;
   const known = pack.comedians.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  const place = val("addafter");
   sheet = null;
   forceRender = true;
   void act({
@@ -781,6 +800,7 @@ root.addEventListener("submit", (ev) => {
     handle: val("addhandle") || known?.handle || "",
     slug: known?.slug,
     photo: known?.photo || undefined,
+    ...(place === "" ? {} : { after: place === "top" ? null : place }),
   });
 });
 

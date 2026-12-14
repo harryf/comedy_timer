@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 112/118
-iteration: 8
+progress: 119/126
+iteration: 9
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T12:02:00+01:00
+updated: 2026-12-14T12:45:00+01:00
 ---
 
 ## Problem
@@ -53,6 +53,8 @@ Sixth goal, 2026-12-14, Harry: "events on the soundboard should trigger the come
 Seventh goal, 2026-12-14, Harry: "OK now the client controller web app - currently it's a mobile design only. I want to be able to open it from the soundboard on a laptop in a desktop format. In desktop mode it should be possible to perform actions on the lineup (e.g. move a comedian earlier, later, add one etc. - what's currently hidden behind the time option on mobile - so the desktop version allows full control over the show".
 
 Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paired form the soundboard".
+
+Ninth goal, 2026-12-14, Harry: "if the show has been reset then the soundboard sends the API call to play the break, this doesn't update the state of the show to the break - the next comedian is the first comedian. I think we need to fix that in case someone accidentally presses the pre-show playlist, resets the show, then realises the break playlist should be playing. There may be more cases like this e.g. if we jump to a specific comedian in the list, that the state continues from there. Also in the control app "Add an Act" - it would be great to have an optional "After" field in the "Add an Act" dialog so an act can be inserted into a specific place in the lineup".
 
 ## Claims
 
@@ -165,6 +167,13 @@ Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paire
 - [x] C99: `POST /api/desk` with the soundboard key returns a desk pass that pairs the control page: it may write the state, each ask gives another 12 hours, a stopped phone link leaves it, a new soundboard key ends it, a phone's pass cannot ask for it. Probe: `test/cueapi.test.ts` against the dev shell.
 - [x] C100: The Kotlin server answers `/api/desk` as the dev shell does, on the tablet (after: C99). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
 - [x] C101: `docs/api.md` tells the Soundboard how to open the controls paired. Probe: Read.
+- [x] C102: The break closes the first half: after a reset, the break cue (or the Break button) leaves every first half row done and the second half next; a lineup with no interval is untouched. Probe: `test/place.test.ts`; cues by curl against the dev shell with the display open, state read back.
+- [x] C103: A show that starts in the middle goes on from there: the first start on an untouched show marks the rows above done, so that half ends in the break. Probe: `test/place.test.ts`; click a row and START in real Chrome, state read back.
+- [x] C104: The `restart` cue on an untouched show starts the second half (after: C103). Probe: `test/place.test.ts`.
+- [x] C105: The Add sheet has "Place in the lineup": automatic (named), first, or after any row; the act lands there, in that row's half. Probe: `test/place.test.ts`; real Chrome at 1280 px, state read back; the sheet read at 390 and 480 px.
+- [ ] C106: v1.11.0 runs on the tablet with the saved state intact (after: C102). Probe: after a deploy, versionName and the state over USB.
+- [x] A17: Anti: in a running show a jump stays a change of order: the act passed over stays open, the button offers BREAK (rule of v1.5.1 kept). Probe: `test/place.test.ts`, `test/shows.test.ts`.
+- [x] A18: Anti: the end screen marks no row done, so a wrong End key cannot close the show for the soundboard. Probe: `git diff` of the "screen" case; `test/cue.test.ts` unchanged and green.
 - [x] A16: Anti: the desk pass reads no lasting key (not the soundboard key, not the tablet's own) and cannot renew itself. Probe: `test/cueapi.test.ts`.
 - [x] A7: Anti: nothing is pushed, deployed, force-stopped or started on the tablet without Harry's word, and never during a show.
 - [x] A8: Anti: the pairing key appears in no output, log or commit of this work.
@@ -243,6 +252,7 @@ Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paire
 - 2026-12-14: ESC as undo is left to the Soundboard. The timer offers `undo` with two guards (30 s, nothing changed since). Open for Harry: ESC also cuts a jingle that is simply too long, and that must not take the comedian's clock away; proposal: ESC sends undo only inside the first 3 s of a jingle that sent a cue.
 - 2026-12-14: `preshow` always resets (his word). A wrong key at the break would wipe the first half's marks; `undo` and the phones are the way back. A guard was considered and dropped: a rehearsal before doors looks the same as a running show.
 - 2026-12-14: The desk layout starts at 1100 px, not 900: below that a row has no room for the name beside its controls (seen at 920 px: 18 px left). Narrower windows get the phone layout.
+- 2026-12-14: Where the show stands after a mistake. Break always closes the first half (cue and button alike: one rule). A jump marks rows above done only on an untouched show: in a running show the host skips a late act on purpose and the v1.5.1 rule (no break by itself, BREAK on the button) stays. End marks nothing: End beside Break on the pad, and a show closed by mistake would refuse every later cue. Known cost: Break hit by mistake before or during the first half now skips the rest of it (undo for 30 s, the preshow cue, or a click on the row brings it back). Tried and dropped: making a passed-over act next at the end of its half (it broke the no-show rule of v1.5.1).
 - 2026-12-14: Opening the page from the Soundboard paired: a desk pass of its own, asked for with the soundboard key. Not the phones' pass: that one could run out mid show (12 hours from its first ask) and "Stop this link" on a phone would cut the laptop off. Cost, accepted on Harry's word: the soundboard key now leads to full control, so A12 was reworded. No second look by Max: the change is one call, held by a test.
 
 ## Verification
@@ -335,3 +345,4 @@ Eighth goal, 2026-12-14, Harry: "Yes we need a way to open the control app paire
 - v1.9.0 on the tablet, 2026-12-14 11:17, on Harry's "deploy and push" (no show on: start screen, no clock): versionName 1.8.0 before, 1.9.0 after (www bab8c2a). State v 995 before and after, 14 rows, log 8. The host page served by the tablet over the USB forward, read in real Chrome: desk layout with his 14 row lineup, all rows on one screen, nothing clicked. Tablet screencap read: Comedy Brew pre-show slide. Multicast lock held. Not seen: Safari, and a laptop on the tablet's WiFi address.
 - v1.10.0 desk pass, 2026-12-14 (local, not on the tablet, not pushed). `bun test`: 123 pass, 0 fail (new test in test/cueapi.test.ts: C99, A16); type check exit 0; `bun run apk` builds. C101: docs/api.md "Opening the controls" written this run. C100 open until a deploy. The Soundboard side (ask, then open the browser) is not built.
 - v1.10.0 on the tablet, 2026-12-14 11:58, on Harry's "deploy" (he was trying the show by hand: break screen, 8 of 14 done, no clock): versionName 1.9.0 before, 1.10.0 after (www 679038f). State v 1017 before, 1018 after my one probe write of the same state. C100 over the USB forward, keys never printed: no key 403, wrong key 403; with the soundboard key a 10 character pass that is neither other key, 12.0 hours, the same on a second ask with a later end; state write with it 200, with the soundboard key 403; cuekey and desk with the desk pass 403. Tablet screencap read: end of half slide, whole and sharp. Multicast lock held. Found, not fixed: a refused state write leaves its body unread, and the next call on the same connection got 400 (seen once in the probe; 403 three times on fresh connections).
+- v1.11.0 show position and Add place, 2026-12-14 12:45 (local, not on the tablet, not pushed). Reproduced first: test/place.test.ts written before the change, 12 of 19 failing. After: `bun test` 142 pass, 0 fail; type check exit 0. Two old tests in test/shows.test.ts: one kept as is (no-show rule), one reordered (it began the show in the second half, which now closes the first). Dev shell, display and desk page in real Chrome: cues open, next, next, next, preshow, break by curl, state read back: break screen, 6 first half rows done, next Host second half (C102). After a preshow cue, a click on row 4 and START: rows 1 to 3 done, row 5 next (C103). Add dialog: 15 options, "After Jack Roberts" chosen, Zed Test landed behind him in half 2 (C105); sheet read at 390 and 480 px, no sideways scroll; no console errors. C106 open until a deploy.
