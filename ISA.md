@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 102/109
+progress: 103/109
 iteration: 6
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T11:00:00+01:00
+updated: 2026-12-14T11:05:00+01:00
 ---
 
 ## Problem
@@ -147,7 +147,7 @@ Sixth goal, 2026-12-14, Harry: "events on the soundboard should trigger the come
 - [x] C91: `POST /api/cue` answers with what happened; 403 without a key; the owner key, the pass and the soundboard key may send cues; 503 when no display runs. Probe: `test/cueapi.test.ts` against the dev shell.
 - [x] C92: A cue sent with curl changes the tablet screen and every open phone page (after: C91). Probe: real Chrome against the dev shell, display and host page open.
 - [x] C93: Setup, "Soundboard" shows the soundboard key to a phone with the tablet's own key, and "New key" stops the old one. Probe: real Chrome; `test/cueapi.test.ts`.
-- [ ] C94: The Kotlin server answers the cue calls as the dev shell does, on the tablet (after: C91). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
+- [x] C94: The Kotlin server answers the cue calls as the dev shell does, on the tablet (after: C91). Probe: `bun run apk` builds; after a deploy, the same calls over the USB forward.
 - [x] C95: `docs/api.md` gives the soundboard everything it needs: finding the tablet, the key, each cue, every answer. Probe: Read.
 - [x] A11: Anti: no cue rule lives in Kotlin: the shell queues a cue and hands the answer back, the display page decides. Probe: Read of the Kotlin diff.
 - [x] A12: Anti: the soundboard key can send cues and nothing else: no state write, no pass, no key, no content write. Probe: `test/cueapi.test.ts`.
@@ -315,3 +315,4 @@ Sixth goal, 2026-12-14, Harry: "events on the soundboard should trigger the come
 - v1.7.4 on the tablet 2026-12-12 15:26 (pushed 9286294, state v 990 before and after). 15:27 Harry's iPhone screenshot of the Add to Home Screen box (read): name offered "Stage Timer", address `http://192.168.8.168:8080/` with no `?k=`, reached from the Camera (QR scan). So he adds the page straight after the scan, without the Setup button, and C87 failed for that path. v1.7.5 (not on the tablet): the name is set as the page loads. `bun test`: 103 pass; type check exit 0; real Chrome against the dev shell: title tag reads "ST 12.12" right after load, page paired, no console errors. Still a guess: that the iPhone reads the tag as changed by script.
 - v1.8.0 cues, 2026-12-14 (not on the tablet, not pushed). `bun test`: 122 pass, 0 fail (test/cue.test.ts 13: C88, C89, A13; test/cueapi.test.ts 6: C90, C91, C93, A12); strict type check exit 0; `bun run apk` builds with the Kotlin queue (A11: the Kotlin diff holds a queue, a key and three handlers, no show rule). The tests found one fault before any browser run: a cue marked as taken by a poll that had died was lost; cues are now handed out until answered. C92 in real Chrome against the dev shell, display and phone page open, cues sent with curl: no key 403; open put Harry Fücks on (answer in 12 ms), next Ann; the phone page read "ON THE TABLET ANN, END SET" and the display "ANN @ann 0:03, 5 MIN" (screens read); then with the soundboard key a whole night: undo, soon, end to the host card, Bob, end to the break by itself, break "already", restart, Cy, end, undo back to Cy, end, preshow reset, preshow "already"; undo after 32 s answered "late"; a state write with the soundboard key got 403. C93 in Chrome: Setup, Soundboard showed a 16 character key, "Make a new key" (two taps) changed it and said so; the last cue line read "next at 10:55:21". No console errors on the display. Not seen: 390 px width, the section inside the tablet's drawer, the Kotlin side running (C94).
 - C81, 2026-12-14 10:56: `dns-sd -B _stagetimer._tcp` on the Mac listed "Stage Timer" (tablet on v1.7.5, same WiFi).
+- v1.8.0 on the tablet, 2026-12-14 11:03, on Harry's "Deploy and push" (no show on: Comedy Brew, start screen, no clock, last change 12 Dec): versionName 1.7.5 before, 1.8.0 after (www 90d1c88). State v 991 before and after the install, 14 rows, log 8. C94 over the USB forward, keys never printed: wrong key 403; unknown cue 400; preshow "already"; open put the host on (v 992, answer in 0.11 s) and undo put the start screen and the log back (v 993); a 16 character soundboard key that is not the key, the same on a second ask; break and undo with it (v 994, 995); with it a state write, pass, cuekey, cue answer and pack each got 403. Left as found: start screen, 14 rows, none done, log 8, v 995. Multicast lock held, appear on top allowed. Harry builds the ESC and pre-show specifics into the Soundboard (his word, 11:01).
