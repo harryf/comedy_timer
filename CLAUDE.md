@@ -35,6 +35,7 @@ Stage clock for IN YOUR FACE Comedy shows. A Samsung Galaxy Tab A11+ (SM-X230, W
 - The version lives in `package.json` only. Gradle reads it, and `tools/build.ts` writes `version.json` (version, commit, build time) for the logo screen and the Setup tab. Bump it for every deploy Harry will see.
 - `State` is persisted on the tablet. Every read goes through `normalize()` in `state.ts`, which fills fields an older version did not save. A new field needs a default there and a test.
 - The display must render with no network. The only outside addresses in the built `www` are QR targets (calendar, /follow/, show pages, Instagram profiles) and the site base that the refresh hands to the shell.
+- The repo is public since 2026-12-14 (Harry's word, for the page at https://harryf.github.io/comedy_timer/). Every commit, this file and `ISA.md` included, is readable by anyone: nothing private about Harry, a venue or a person goes into them.
 - The soundboard key is a secret like the pairing key: never in chat, logs or commits.
 - Boards on the tablet are Harry's: never delete or replace one there without his word. Probe with a name of your own and remove only that.
 - The pairing key never goes in chat, logs or commits. It lives in the app's SharedPreferences and reaches a phone only through the QR code in the tablet's settings drawer (which closes after three minutes untouched), or to this Mac through `bun run remote pair` into the gitignored `.timer-remote.json`. Never print or cat that file. `/api/info` answers to the tablet itself only.

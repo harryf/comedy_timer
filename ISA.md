@@ -1,12 +1,12 @@
 ---
 phase: climbing
-progress: 129/136
+progress: 130/136
 iteration: 11
 task: stage timer tablet app with host remote
 slug: comedy-timer
 project: comedy_timer
 started: 2026-11-17T17:45:00+01:00
-updated: 2026-12-14T15:45:00+01:00
+updated: 2026-12-14T15:35:00+01:00
 ---
 
 ## Problem
@@ -185,7 +185,7 @@ Eleventh goal, 2026-12-14, Harry: "create a page on the repo for publishing via 
 - [x] A20: Anti: boards are apart from the show: a state write and a restart of the server leave them. Probe: `test/boards.test.ts`; `git diff --stat` shows no file under `src`.
 - [x] C112: `docs/index.html` explains the timer in a first screen a reader finishes in a minute (the clock, the number pad, the night key by key), with the detail after it: pieces, screens, pad, lineup, controls, Soundboard, Comedy Cam, inside. Probe: pictures of the page from Chrome at 1280 and 390 px, read; no sideways scroll, no broken picture, no dead anchor, measured.
 - [x] C113: The page has an icon made from the IN YOUR FACE logo. Probe: `docs/icon.png` read.
-- [ ] C114: The page is live on GitHub Pages (after: C112). Probe: the live address read in a real browser.
+- [x] C114: The page is live on GitHub Pages (after: C112). Probe: the live address read in a real browser.
 - [x] A21: Anti: the public page carries no key, no network address and no WiFi name. Probe: grep.
 - [x] A17: Anti: in a running show a jump stays a change of order: the act passed over stays open, the button offers BREAK (rule of v1.5.1 kept). Probe: `test/place.test.ts`, `test/shows.test.ts`.
 - [x] A18: Anti: the end screen marks no row done, so a wrong End key cannot close the show for the soundboard. Probe: `git diff` of the "screen" case; `test/cue.test.ts` unchanged and green.
@@ -368,3 +368,4 @@ Eleventh goal, 2026-12-14, Harry: "create a page on the repo for publishing via 
 - v1.12.0 board store, 2026-12-14 14:25 (local, not on the tablet, not pushed; the tablet was not on the cable). test/boards.test.ts written first: 10 of 10 failing. After: `bun test` 152 pass, 0 fail; type check of tools/dev.ts, tools/remote.ts and the test exit 0; `bun run apk` builds with the Kotlin store. C107 by hand on the dev shell with curl and the soundboard key: BunkerBuddies packed with zip -0 (207,314,636 bytes) stored in 0.2 s, listed, fetched, sha256 equal on both sides (5e0c5c9c0565), unzip lists 52 files; wrong key on a 207 MB upload 403; list with no key 403; delete 200, list empty, folder empty. C109 and C110 open until a deploy. `bun run remote boards` was type checked only: it talks to the tablet.
 - v1.12.0 on the tablet, 2026-12-14 14:16, on his "deploy and push" (no show on: end screen, no clock): versionName 1.11.0 before, 1.12.0 after (www 4c2ded4). State v 1055 before and after, 14 rows, 8 done. C109 over the USB forward, keys never printed: store empty at first; `bun run remote boards put` of the 207 MB pack as "myos probe", listed with the same sha256 (5e0c5c9c0565); with the soundboard key list 200 and the file read; no key, a wrong key, a phone pass and the desk pass each 403 on list, get, put and delete; a path name and a hidden name 400, an empty body 400; a name with an umlaut and brackets stored, read, deleted. A refused state write (403) was followed by three good answers (the old quirk did not show). C110: `bun run deploy` a second time (adb install -r), then the probe board still listed, fetched, sha256 equal to the file on the Mac. Probe board deleted: list empty, files/boards empty (run-as ls). My probe asked for the phone pass and the desk pass, so both exist or were extended on the tablet. Screencap read. Multicast lock held.
 - Explainer page, 2026-12-14 15:45 (local, not pushed, Pages not enabled; the repo is private). Screens photographed from the dev shell with a seeded Comedy Brew bill through Chrome over its debug port; icon drawn as SVG and rendered the same way. C112: pictures of the page at 1280 by 800 and 390 by 844 plus full length at both widths, read; measured at 390, 768 and 1280: scroll width equals the window, 10 pictures, none broken, no dead anchor, nothing wider than the window outside the diagram (which scrolls in its own box). Text through StyleCheck: 0 errors. Headless Chrome, not Claude-in-Chrome: file addresses. Pad facts taken from the IN YOUR FACE board.json and the Soundboard README, read this run.
+- Repo public and page live, 2026-12-14 15:32, on his "Make the repo public and publish the page". Before the switch, the 61 commits were searched: no key file, env file or keystore was ever added, no key value in any patch; what does become public with the history: his commit email, the venue WiFi name in CLAUDE.md and ISA.md, his quoted messages in ISA.md. `gh repo view`: PUBLIC. Pages from main /docs: built after about 50 s. C114: https://harryf.github.io/comedy_timer/ in real Chrome (Claude-in-Chrome, 1320 px): title right, 10 pictures none broken, no dead anchor, no sideways scroll, no console errors, screenshot read. Not seen live at phone width (measured locally at 390 px before).
